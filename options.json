@@ -24,7 +24,7 @@
       "name": "Hot vs. Cold Per-Expert Split (--allow-split-groups)",
       "short": "Hot/Cold Experts",
       "isV1": true,
-      "tier": "FITQ 1.x (vLLM MoE wrapper only)",
+      "tier": "FITQ 1.x (No format/kernel change; 2-bucket runtime dispatch)",
       "status": "cpu-modeled",
       "zeroByte": true,
       "bigLeap": true,
@@ -47,7 +47,7 @@
       "ctxQ8": "400K",
       "quantHours": 28.3,
       "how": "MoE router traffic is Zipf-skewed (top 20% experts handle ~54% of tokens). Splits each layer's 256 experts into 2 buckets (top-61 hot @ t3, cold-195 @ t2) at the exact same 2.24 bpw routed budget using fitq's existing --allow-split-groups format support.",
-      "verdict": "Highest-ROI FITQ 1.x win: -18.9% whole-model KL at +0 B VRAM and ~150 t/s; needs 2-bucket grouped-GEMM dispatch in vLLM.",
+      "verdict": "Highest-ROI FITQ 1.x win: -18.9% whole-model KL at +0 B VRAM and ~150 t/s; needs 2-bucket planner mode + 2-bucket runtime MoE dispatch.",
       "lbl": [-12, 4, "end"],
       "effortLbl": [12, 4, "start"]
     },
@@ -79,7 +79,7 @@
       "ctxQ8": "400K",
       "quantHours": 30.0,
       "how": "fitq sets FP16 s_row once from unweighted row RMS before LDLQ error feedback runs. Freezes trellis states and optimizes existing FP16 s_row vectors (+ norms/routers) block-by-block on >=150K calibration tokens with L2 anchoring to prevent cold-expert overfitting.",
-      "verdict": "Zero runtime cost (152 t/s), +0 B VRAM, and zero format or vLLM changes.",
+      "verdict": "Zero runtime cost (152 t/s), +0 B VRAM, and zero format or kernel changes.",
       "lbl": [-10, 4, "end"],
       "effortLbl": [-10, -11, "end"]
     },
