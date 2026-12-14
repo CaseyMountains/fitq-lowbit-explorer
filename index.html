@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FITQ 2.0–3.0 bpw Low-Bit Explorer — FITQ 1.x vs FITQ Next</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --card: #161b22;
+      --card-2: #0f141b;
+      --border: #30363d;
+      --fg: #e6edf3;
+      --muted: #8b949e;
+      --primary: #58a6ff;
+      --primary-fg: #0d1117;
+      --success: #3fb950;
+      --warning: #d29922;
+      --purple: #a371f7;
+      --danger: #f85149;
+    }
+    html.light {
+      --bg: #f6f8fa;
+      --card: #ffffff;
+      --card-2: #f3f5f8;
+      --border: #d0d7de;
+      --fg: #1f2328;
+      --muted: #59636e;
+      --primary: #0969da;
+      --primary-fg: #ffffff;
+      --success: #1a7f37;
+      --warning: #9a6700;
+      --purple: #8250df;
+      --danger: #cf222e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 13px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-variant-numeric: tabular-nums; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px;
+      padding-bottom: 14px; border-bottom: 1px solid var(--border);
+    }
+    h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
+    h2 { margin: 0; font-size: 14px; font-weight: 600; }
+    h3 { margin: 0; font-size: 13px; font-weight: 600; }
+    p { margin: 0; }
+    .muted { color: var(--muted); }
+    .badge {
+      display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+      border: 1px solid var(--border); font-size: 11px; background: var(--card);
+    }
+    .badge-green { border-color: var(--success); color: var(--success); }
+    .badge-warn { border-color: var(--warning); color: var(--warning); }
+    .badge-blue { border-color: var(--primary); color: var(--primary); }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .between { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+      display: flex; flex-direction: column; gap: 12px; min-width: 0;
+    }
+    .subcard {
+      background: var(--card-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+    }
+    button, select {
+      font: inherit; font-size: 12px; color: var(--fg); background: var(--card-2);
+      border: 1px solid var(--border); border-radius: 7px; padding: 5px 10px; cursor: pointer;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    button:hover { border-color: var(--primary); }
+    button.active { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); font-weight: 600; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+    .tab-btn { padding: 7px 14px; font-weight: 600; border-radius: 8px; }
+    .grid-sa { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    @media (max-width: 960px) {
+      .grid-sa, .grid-2 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .grid-3, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .legend-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 12px;
+      background: var(--card-2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px;
+    }
+    .leg-item { display: inline-flex; align-items: center; gap: 6px; }
+    .svg-wrap { width: 100%; overflow-x: auto; }
+    svg.chart { width: 100%; height: auto; min-width: 520px; display: block; user-select: none; }
+    .pt { cursor: pointer; }
+    .pt .pt-lbl-hidden { opacity: 0; transition: opacity 0.12s; pointer-events: none; }
+    .pt:hover .pt-lbl-hidden, .pt:hover .pt-lbl { opacity: 1 !important; fill: var(--fg) !important; font-weight: 600; }
+    .pt:hover .pt-dot { stroke: var(--fg); stroke-width: 2.3; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; min-width: 720px; }
+    th { text-align: left; color: var(--muted); font-weight: 500; padding: 8px 8px; border-bottom: 1px solid var(--border); }
+    td { padding: 8px 8px; border-bottom: 1px solid var(--border); }
+    tr.tbl-row { cursor: pointer; }
+    tr.tbl-row:hover { background: var(--card-2); }
+    tr.row-selected { background: color-mix(in srgb, var(--primary) 16%, transparent); box-shadow: inset 4px 0 0 var(--primary); }
+    @keyframes rowFlash {
+      0% { background: color-mix(in srgb, var(--success) 38%, transparent); }
+      100% { background: color-mix(in srgb, var(--primary) 16%, transparent); }
+    }
+    .row-flash { animation: rowFlash 1.2s ease-out; }
+    @keyframes cardFlash {
+      0% { box-shadow: 0 0 0 2px var(--primary); }
+      100% { box-shadow: 0 0 0 0 transparent; }
+    }
+    .card-flash { animation: cardFlash 1.2s ease-out; }
+    .right { text-align: right; }
+    .bar-track { width: 100%; height: 8px; border-radius: 999px; background: var(--card-2); border: 1px solid var(--border); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.25s; }
+    .hidden { display: none !important; }
+    a { color: var(--primary); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    label.toggle-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 8px 10px; border-radius: 8px; background: var(--card-2); border: 1px solid var(--border); cursor: pointer;
+    }
+    .stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div style="display:flex; flex-direction:column; gap:5px;">
+        <div class="row">
+          <h1>FITQ 2.0–3.0 bpw Low-Bit Explorer</h1>
+          <span class="badge badge-green mono" id="baseBadge">Loading options.json...</span>
+        </div>
+        <p class="muted" id="baseDesc"></p>
+      </div>
+      <div class="row">
+        <a href="https://github.com/CaseyMountains/fitq-lowbit-explorer/blob/main/options.json" target="_blank" rel="noopener" class="badge badge-blue">Edit / Add Benchmarks (options.json) ↗</a>
+        <button id="themeBtn" type="button">Toggle Light/Dark</button>
+      </div>
+    </header>
+
+    <!-- Primary Tabs -->
+    <div class="between">
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="sa">1. Speed vs. Accuracy</button>
+        <button class="tab-btn" data-tab="breakout">2. Impact Breakout</button>
+        <button class="tab-btn" data-tab="improve">3. Quant Improvement Charts</button>
+      </div>
+      <div class="row muted mono" style="font-size:11px;" id="baseStrip"></div>
+    </div>
+
+    <!-- TAB 1: SPEED VS ACCURACY -->
+    <section id="tab-sa" style="display:flex; flex-direction:column; gap:16px;">
+      <div class="grid-sa">
+        <div class="card">
+          <div class="between">
+            <div class="row">
+              <button data-f="all" class="sa-f active">All</button>
+              <button data-f="v1" class="sa-f">FITQ 1.x</button>
+              <button data-f="vnext" class="sa-f">FITQ Next</button>
+              <button data-f="single" class="sa-f">Singles</button>
+              <button data-f="combo" class="sa-f">Combos</button>
+              <button data-f="zero" class="sa-f">+0 B Only</button>
+              <button data-f="pareto" class="sa-f">Best Mix Only</button>
+            </div>
+            <div class="row">
+              <span class="muted">Y-Axis:</span>
+              <button data-m="aa" class="sa-m active">AA Index</button>
+              <button data-m="kl" class="sa-m">KL Divergence</button>
+            </div>
+          </div>
+
+          <div class="legend-bar">
+            <span class="leg-item">
+              <svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5" fill="var(--warning)" stroke="var(--bg)" stroke-width="1.5"/></svg>
+              <strong>Circle = FITQ 1.x</strong> (No Kernel Rewrite)
+            </span>
+            <span class="leg-item">
+              <svg width="14" height="14" viewBox="0 0 14 14"><polygon points="7,1 13,7 7,13 1,7" fill="var(--success)" stroke="var(--bg)" stroke-width="1.5"/></svg>
+              <strong>Diamond = FITQ Next</strong> (+0 B)
+            </span>
+            <span class="leg-item">
+              <svg width="14" height="14" viewBox="0 0 14 14"><polygon points="7,1 13,7 7,13 1,7" fill="var(--purple)" stroke="var(--bg)" stroke-width="1.5"/></svg>
+              Purple Diamond = +VRAM
+            </span>
+            <span class="leg-item">
+              <svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--success)" stroke-width="1.5" stroke-dasharray="2.5 1.5"/></svg>
+              <strong>Dashed Ring = Best Speed/Accuracy Mix</strong>
+            </span>
+            <span class="muted mono" style="margin-left:auto;">Size = Quant Time (28h→48h)</span>
+          </div>
+
+          <div class="svg-wrap">
+            <svg id="saSvg" class="chart" viewBox="0 0 760 440" role="img" aria-label="Speed vs Accuracy Chart"></svg>
+          </div>
+          <div class="between muted" style="font-size:11px; border-top:1px solid var(--border); padding-top:8px;">
+            <span>Click any shape to highlight and jump to its row in the table below.</span>
+            <span class="mono" id="fp8Note"></span>
+          </div>
+        </div>
+
+        <!-- 5-Axis Builder + Selected Inspector -->
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          <div class="card">
+            <div class="between">
+              <h2>5-Axis Combo Builder (144 Combos)</h2>
+              <button id="resetBtn" type="button">Reset</button>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:9px;">
+              <div>
+                <div class="muted" style="margin-bottom:4px;">1. Post-Quant Scale / State Polish (FITQ 1.x, 0% speed loss)</div>
+                <div class="grid-3" id="qatGroup">
+                  <button data-qat="none" class="cb active">Off</button>
+                  <button data-qat="srow_qat" class="cb">s_row QAT</button>
+                  <button data-qat="pv" class="cb">PV-Tuning</button>
+                </div>
+              </div>
+              <label class="toggle-row">
+                <span>2. Hot/Cold MoE Split (<span class="mono">FITQ 1.x</span>, +0 B)</span>
+                <input id="hcToggle" type="checkbox" />
+              </label>
+              <div>
+                <div class="muted" style="margin-bottom:4px;">3. Hessian Subspace Water-Fill (FITQ Next, +0 B)</div>
+                <div class="grid-3" id="wfGroup">
+                  <button data-wf="none" class="cb active">Off</button>
+                  <button data-wf="wf2" class="cb">2-Band</button>
+                  <button data-wf="wf3" class="cb">3-Band</button>
+                </div>
+              </div>
+              <div>
+                <div class="muted" style="margin-bottom:4px;">4. Tile / Block Micro-Header (FITQ Next)</div>
+                <div class="grid-4" id="hdrGroup">
+                  <button data-hdr="none" class="cb active">Off</button>
+                  <button data-hdr="tile" class="cb">Tile 4b</button>
+                  <button data-hdr="syndrome" class="cb">Syndr.</button>
+                  <button data-hdr="explicit" class="cb">Explicit</button>
+                </div>
+              </div>
+              <label class="toggle-row" title="Hides a 3-bit Best-of-8 Hadamard sign flip selector inside 3 spare bits of FP16 s_row (+0 B)">
+                <span>5. Best-of-8 Sign Flip (in <span class="mono">s_row</span> · <span class="mono">FITQ Next</span>)</span>
+                <input id="srowToggle" type="checkbox" />
+              </label>
+            </div>
+          </div>
+
+          <div class="card" id="detailCard"></div>
+        </div>
+      </div>
+
+      <!-- Ranked Table -->
+      <div class="card">
+        <div class="between">
+          <h2>All Canonical Options &amp; Combos</h2>
+          <div class="row">
+            <span class="muted">Sort by:</span>
+            <select id="sortSelect">
+              <option value="aa">Accuracy (AA Index ↓)</option>
+              <option value="speed">Decode Speed (t/s ↓)</option>
+              <option value="kl">KL Divergence (↑ best)</option>
+              <option value="efficiency">AA Gain per t/s Lost</option>
+              <option value="quant">Quant Time (↑ fastest)</option>
+            </select>
+          </div>
+        </div>
+        <div class="svg-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Configuration</th>
+                <th>Spec</th>
+                <th class="right">Decode</th>
+                <th class="right">Δ Speed</th>
+                <th class="right">Est. AA</th>
+                <th class="right">Δ AA</th>
+                <th class="right">Est. KL</th>
+                <th class="right">VRAM Δ</th>
+                <th class="right">Quant Time</th>
+              </tr>
+            </thead>
+            <tbody id="saTableBody" class="mono"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: IMPACT BREAKOUT -->
+    <section id="tab-breakout" class="hidden" style="display:flex; flex-direction:column; gap:16px;">
+      <div class="card">
+        <div class="between">
+          <div>
+            <h2>Payoff vs. Engineering Effort Map</h2>
+            <div class="row muted" style="font-size:12px; margin-top:4px;">
+              <span class="leg-item"><svg width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" fill="var(--warning)"/></svg>Circle = FITQ 1.x</span>
+              <span class="leg-item"><svg width="12" height="12" viewBox="0 0 12 12"><polygon points="6,1 11,6 6,11 1,6" fill="var(--success)"/></svg>Diamond = FITQ Next (+0 B)</span>
+              <span class="leg-item"><svg width="12" height="12" viewBox="0 0 12 12"><polygon points="6,1 11,6 6,11 1,6" fill="var(--purple)"/></svg>Purple Diamond = +VRAM</span>
+              <span>· Size = % KL reduction · Click any shape to jump to its card below</span>
+            </div>
+          </div>
+          <div class="row">
+            <button data-bf="all" class="bf-btn active">All (10)</button>
+            <button data-bf="v1" class="bf-btn">FITQ 1.x (3)</button>
+            <button data-bf="vnext" class="bf-btn">FITQ Next (7)</button>
+            <button data-bf="zero" class="bf-btn">+0 B Only (8)</button>
+            <button data-bf="big" class="bf-btn">Big Leaps (3)</button>
+          </div>
+        </div>
+        <div class="svg-wrap">
+          <svg id="effortSvg" class="chart" viewBox="0 0 680 300" role="img" aria-label="Effort vs Payoff Map"></svg>
+        </div>
+      </div>
+      <div id="cardsGrid" class="grid-2"></div>
+    </section>
+
+    <!-- TAB 3: QUANT IMPROVEMENT -->
+    <section id="tab-improve" class="hidden" style="display:flex; flex-direction:column; gap:16px;">
+      <div class="between">
+        <div class="row">
+          <button data-if="all" class="if-btn active">All</button>
+          <button data-if="v1" class="if-btn">FITQ 1.x</button>
+          <button data-if="vnext" class="if-btn">FITQ Next</button>
+        </div>
+        <div class="row">
+          <button data-im="kl" class="im-btn active">Est. KL &amp; AA</button>
+          <button data-im="mse" class="im-btn">Effective MSE</button>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card"><h2 id="impQTitle">1. Projected Forward KL &amp; AA</h2><div id="impQuality" style="display:flex;flex-direction:column;gap:8px;"></div></div>
+        <div class="card"><h2>2. Total Quant Time (Hours)</h2><div id="impTime" style="display:flex;flex-direction:column;gap:8px;"></div></div>
+        <div class="card"><h2>3. GPU Weight VRAM (256 GiB Cap)</h2><div id="impVram" style="display:flex;flex-direction:column;gap:8px;"></div></div>
+        <div class="card"><h2>4. Decode Speed (4× 170HX + DFlash2)</h2><div id="impSpeed" style="display:flex;flex-direction:column;gap:8px;"></div></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
+      document.documentElement.classList.add("light");
+    }
+    document.getElementById("themeBtn").addEventListener("click", () => {
+      document.documentElement.classList.toggle("light");
+    });
+
+    let DATA = null;
+    let BASE = null;
+    let SA_ITEMS = [];
+    let ALL_BEST = new Set();
+    let saFilter = "all";
+    let saMetric = "aa";
+    let saSort = "aa";
+    let selectedItem = null;
+    let bFilter = "all";
+    let iFilter = "all";
+    let iMode = "kl";
+
+    function colorFor(d) {
+      if (d.id === "custom") return "var(--primary)";
+      if (d.isV1) return "var(--warning)";
+      return d.zeroByte ? "var(--success)" : "var(--purple)";
+    }
+
+    function diamondPts(cx, cy, r) {
+      const k = r * 1.24;
+      return `${cx.toFixed(1)},${(cy - k).toFixed(1)} ${(cx + k).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + k).toFixed(1)} ${(cx - k).toFixed(1)},${cy.toFixed(1)}`;
+    }
+
+    function computeBestMix(list) {
+      return new Set(list.filter(a => !list.some(b =>
+        b.id !== a.id && b.speed >= a.speed && b.aa >= a.aa && (b.speed > a.speed || b.aa > a.aa)
+      )).map(x => x.id));
+    }
+
+    function synthesizeCustom(qat, hc, wf, hdr, srow) {
+      const exact = SA_ITEMS.find(x => x.qat === qat && x.hc === hc && x.wf === wf && x.hdr === hdr && x.srow === srow);
+      if (exact) return exact;
+      let trunk = 0.0500, speed = BASE.speed_tps, quant = BASE.quant_hours, vram = 0;
+      const parts = [];
+      if (wf === "wf2") { trunk *= 0.640; speed -= 10; quant += 3.0; parts.push("WF 2B"); }
+      if (wf === "wf3") { trunk *= 0.520; speed -= 14; quant += 4.0; parts.push("WF 3B"); }
+      if (hc) { trunk *= (wf === "none" ? 0.728 : 0.78); speed -= 2; quant += 0.3; parts.push("Hot/Cold"); }
+      if (qat === "srow_qat") { trunk *= 0.920; quant += 2.0; parts.push("s_row QAT"); }
+      if (qat === "pv") { trunk *= 0.830; quant += 11.5; parts.push("PV-Tune"); }
+      if (hdr === "tile") { trunk *= 0.944; speed -= 1; quant += 0.2; vram += 1.3; parts.push("Tile 4b"); }
+      if (hdr === "syndrome") { trunk *= 0.936; speed -= 2; quant += 4.5; parts.push("Syndrome"); }
+      if (hdr === "explicit") { trunk *= 0.900; speed -= 3; quant += 4.6; vram += 2.6; parts.push("Explicit"); }
+      if (srow && hdr !== "explicit") { trunk *= 0.970; speed -= 1; quant += 0.1; parts.push("Sign-8"); }
+      const kl = 0.0220 + trunk;
+      const frac = Math.max(0, Math.min(1, (BASE.kl - kl) / (BASE.kl - 0.0350)));
+      const aa = BASE.aa + 0.86 * Math.pow(frac, 0.86);
+      const isV1 = wf === "none" && hdr === "none" && !srow;
+      return {
+        id: "custom", name: "Custom Combo: " + parts.join(" + "), short: "Custom (" + parts.join("+") + ")",
+        kind: "combo", isV1, qat, hc, wf, hdr, srow, speed,
+        aa: Number(aa.toFixed(2)), kl: Number(kl.toFixed(4)),
+        vramDelta: vram === 0 ? "+0 B" : `+${vram.toFixed(1)} GiB`,
+        zeroByte: vram === 0, quantHours: Number(quant.toFixed(1)),
+        ctxQ8: vram === 0 ? "400K" : (vram < 2 ? "388K" : "375K"),
+        note: "Synthesized 5-axis combination using multiplicative reducible-trunk KL model (floor 0.0220).",
+        lbl: [10, -12, "start"]
+      };
+    }
+
+    function saFiltered() {
+      const list = SA_ITEMS.filter(d => {
+        if (saFilter === "v1") return d.isV1;
+        if (saFilter === "vnext") return d.id === "baseline" || !d.isV1;
+        if (saFilter === "single") return d.kind === "baseline" || d.kind === "single";
+        if (saFilter === "combo") return d.kind === "baseline" || d.kind === "combo";
+        if (saFilter === "zero") return d.zeroByte;
+        if (saFilter === "pareto") return ALL_BEST.has(d.id);
+        return true;
+      });
+      if (selectedItem && selectedItem.id === "custom") return [...list, selectedItem];
+      return list;
+    }
+
+    function renderSA() {
+      const svg = document.getElementById("saSvg");
+      const list = saFiltered();
+      const W = 760, H = 440, pad = { top: 28, right: 36, bottom: 50, left: 64 };
+      const pW = W - pad.left - pad.right, pH = H - pad.top - pad.bottom;
+      const sx = v => pad.left + ((v - 131) / (155 - 131)) * pW;
+      const sy = d => saMetric === "aa"
+        ? pad.top + pH - ((d.aa - 33.50) / (34.55 - 33.50)) * pH
+        : pad.top + pH - ((0.075 - d.kl) / (0.075 - 0.035)) * pH;
+
+      let out = "";
+      [135, 140, 145, 150, 155].forEach(xv => {
+        const x = sx(xv);
+        out += `<line x1="${x}" y1="${pad.top}" x2="${x}" y2="${pad.top + pH}" stroke="var(--border)" stroke-dasharray="2 3" opacity="0.6" />`;
+        out += `<text x="${x}" y="${H - 26}" text-anchor="middle" fill="var(--muted)" font-size="12">${xv} t/s</text>`;
+      });
+
+      if (saMetric === "aa") {
+        [33.6, 33.8, 34.0, 34.2, 34.4].forEach(yv => {
+          const y = pad.top + pH - ((yv - 33.50) / (34.55 - 33.50)) * pH;
+          out += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="var(--border)" stroke-dasharray="2 3" opacity="0.6" />`;
+          out += `<text x="${pad.left - 10}" y="${y + 4}" text-anchor="end" fill="var(--muted)" font-size="12">${yv.toFixed(1)}</text>`;
+        });
+        const yFp8 = pad.top + pH - ((BASE.fp8_aa_ceiling - 33.50) / (34.55 - 33.50)) * pH;
+        out += `<line x1="${pad.left}" y1="${yFp8}" x2="${W - pad.right}" y2="${yFp8}" stroke="var(--primary)" stroke-dasharray="5 4" stroke-width="1.5" />`;
+        out += `<text x="${W - pad.right - 4}" y="${yFp8 - 6}" text-anchor="end" fill="var(--primary)" font-size="12" font-weight="600">FP8 Ceiling (~${BASE.fp8_aa_ceiling.toFixed(2)} AA)</text>`;
+      } else {
+        [0.072, 0.064, 0.056, 0.048, 0.040].forEach(yv => {
+          const y = pad.top + pH - ((0.075 - yv) / (0.075 - 0.035)) * pH;
+          out += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="var(--border)" stroke-dasharray="2 3" opacity="0.6" />`;
+          out += `<text x="${pad.left - 10}" y="${y + 4}" text-anchor="end" fill="var(--muted)" font-size="12">${yv.toFixed(3)}</text>`;
+        });
+      }
+
+      out += `<text x="${pad.left + pW/2}" y="${H - 6}" text-anchor="middle" fill="var(--muted)" font-size="12">Decode Speed on 4× CMP 170HX w/ DFlash2 (tok/s · Faster →)</text>`;
+      out += `<text x="16" y="${pad.top + pH/2}" text-anchor="middle" fill="var(--muted)" font-size="12" transform="rotate(-90 16 ${pad.top + pH/2})">${saMetric === "aa" ? "Est. AA Intelligence Index (Higher = Better)" : "Est. KL Divergence (Lower = Better ↑)"}</text>`;
+
+      const visBest = computeBestMix(list);
+      const pts = list.filter(d => visBest.has(d.id)).sort((a, b) => a.speed - b.speed || b.aa - a.aa);
+      if (pts.length >= 2) {
+        const dPath = pts.map((p, i) => `${i === 0 ? "M" : "L"} ${sx(p.speed).toFixed(1)} ${sy(p).toFixed(1)}`).join(" ");
+        out += `<path d="${dPath}" fill="none" stroke="var(--success)" stroke-width="2" stroke-dasharray="5 4" opacity="0.8" />`;
+      }
+
+      const showAll = list.length <= 11;
+      const ordered = [...list].sort((a, b) => (a.id === selectedItem.id ? 1 : b.id === selectedItem.id ? -1 : 0));
+      ordered.forEach(d => {
+        const cx = sx(d.speed), cy = sy(d);
+        const isSel = d.id === selectedItem.id;
+        const isBest = visBest.has(d.id) || ALL_BEST.has(d.id);
+        const col = colorFor(d);
+        const qNorm = Math.max(0, Math.min(1, (d.quantHours - 28.0) / (48.4 - 28.0)));
+        const r = 5.5 + qNorm * 7.0;
+        const hitR = Math.max(15, r + 5);
+        const [dx, dy, anc] = d.lbl || [10, -10, "start"];
+        const showLbl = showAll || isSel || isBest || d.id === "baseline" || d.id === "wf3" || d.id === "wf2";
+
+        out += `<g class="pt" data-id="${d.id}">`;
+        out += `<circle cx="${cx}" cy="${cy}" r="${hitR.toFixed(1)}" fill="transparent" />`;
+        if (d.isV1) {
+          if (isSel) out += `<circle cx="${cx}" cy="${cy}" r="${(r + 6).toFixed(1)}" fill="${col}" fill-opacity="0.22" stroke="var(--fg)" stroke-width="1.8" pointer-events="none" />`;
+          else if (isBest) out += `<circle cx="${cx}" cy="${cy}" r="${(r + 3.5).toFixed(1)}" fill="none" stroke="${col}" stroke-width="1.4" stroke-dasharray="3 2" pointer-events="none" />`;
+          out += `<circle class="pt-dot" cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" fill="${col}" fill-opacity="0.92" stroke="var(--bg)" stroke-width="1.8" />`;
+        } else {
+          if (isSel) out += `<polygon points="${diamondPts(cx, cy, r + 5.5)}" fill="${col}" fill-opacity="0.22" stroke="var(--fg)" stroke-width="1.8" pointer-events="none" />`;
+          else if (isBest) out += `<polygon points="${diamondPts(cx, cy, r + 3.5)}" fill="none" stroke="${col}" stroke-width="1.4" stroke-dasharray="3 2" pointer-events="none" />`;
+          out += `<polygon class="pt-dot" points="${diamondPts(cx, cy, r)}" fill="${col}" fill-opacity="0.92" stroke="var(--bg)" stroke-width="1.8" />`;
+        }
+        out += `<text class="${showLbl ? 'pt-lbl' : 'pt-lbl-hidden'}" x="${cx + dx}" y="${cy + dy}" text-anchor="${anc}" fill="${isSel ? 'var(--fg)' : 'var(--muted)'}" font-size="12" font-weight="${isSel || isBest ? '600' : '400'}" style="paint-order:stroke;stroke:var(--card);stroke-width:4px" pointer-events="none">${d.short}</text>`;
+        out += `</g>`;
+      });
+      svg.innerHTML = out;
+    }
+
+    function renderDetail() {
+      const d = selectedItem;
+      const dSp = d.speed - BASE.speed_tps;
+      const dAa = d.aa - BASE.aa;
+      const klPct = ((d.kl - BASE.kl) / BASE.kl) * 100;
+      const dQ = d.quantHours - BASE.quant_hours;
+      const isBest = ALL_BEST.has(d.id);
+      document.getElementById("detailCard").innerHTML = `
+        <div class="between" style="align-items:flex-start;">
+          <div>
+            <div class="muted" style="font-size:11px;">${d.isV1 ? "FITQ 1.x (No Kernel Rewrite)" : "FITQ Next (Format / Kernel Upgrade)"}</div>
+            <h3 style="margin-top:2px;">${d.name}</h3>
+          </div>
+          <span class="badge ${isBest ? 'badge-green' : ''} mono">${isBest ? 'Best Mix' : (d.id === 'custom' ? 'Custom' : 'Behind Best Mix')}</span>
+        </div>
+        <div class="stat-grid mono">
+          <div class="subcard"><div class="muted">Decode Speed</div><div style="font-weight:700;font-size:14px;">~${d.speed} t/s</div><div style="color:${dSp === 0 ? 'var(--success)' : 'var(--warning)'}">${dSp === 0 ? '0.0% loss' : dSp + ' t/s'}</div></div>
+          <div class="subcard"><div class="muted">Est. AA Index</div><div style="font-weight:700;font-size:14px;color:var(--success);">${d.aa.toFixed(2)}</div><div style="color:var(--success);">${dAa >= 0 ? '+' : ''}${dAa.toFixed(2)} AA</div></div>
+          <div class="subcard"><div class="muted">Est. KL</div><div style="font-weight:700;">${d.kl.toFixed(4)}</div><div style="color:var(--success);">${klPct.toFixed(1)}% vs base</div></div>
+          <div class="subcard"><div class="muted">VRAM / Quant</div><div style="font-weight:700;">${d.vramDelta} · ${d.quantHours.toFixed(1)}h</div><div class="muted">+${dQ.toFixed(1)}h · ${d.ctxQ8} q8</div></div>
+        </div>
+        <p class="muted">${d.note || d.verdict || ""}</p>
+      `;
+    }
+
+    function renderSATable() {
+      const list = [...saFiltered()];
+      list.sort((a, b) => {
+        if (saSort === "aa") return b.aa - a.aa || b.speed - a.speed;
+        if (saSort === "speed") return b.speed - a.speed || b.aa - a.aa;
+        if (saSort === "kl") return a.kl - b.kl;
+        if (saSort === "quant") return a.quantHours - b.quantHours;
+        if (saSort === "efficiency") {
+          return ((b.aa - BASE.aa) / Math.max(0.4, BASE.speed_tps - b.speed)) - ((a.aa - BASE.aa) / Math.max(0.4, BASE.speed_tps - a.speed));
+        }
+        return 0;
+      });
+      document.getElementById("saTableBody").innerHTML = list.map(d => {
+        const dSp = d.speed - BASE.speed_tps, dAa = d.aa - BASE.aa;
+        const isSel = d.id === selectedItem.id, isBest = ALL_BEST.has(d.id);
+        return `
+          <tr class="tbl-row ${isSel ? 'row-selected' : ''}" data-id="${d.id}">
+            <td style="font-family:inherit;font-weight:500;">
+              <div class="row" style="gap:7px;">
+                <svg width="12" height="12" viewBox="0 0 12 12">${d.isV1 ? `<circle cx="6" cy="6" r="4.5" fill="${colorFor(d)}"/>` : `<polygon points="6,1 11,6 6,11 1,6" fill="${colorFor(d)}"/>`}</svg>
+                <span>${d.name}</span>
+                ${isBest ? `<span class="badge badge-green mono">Best Mix</span>` : ''}
+              </div>
+            </td>
+            <td style="color:${d.isV1 ? 'var(--warning)' : 'var(--muted)'};">${d.isV1 ? 'FITQ 1.x' : 'FITQ Next'}</td>
+            <td class="right">${d.speed} t/s</td>
+            <td class="right" style="color:${dSp < 0 ? 'var(--warning)' : 'var(--success)'};">${dSp === 0 ? '0 t/s' : dSp + ' t/s'}</td>
+            <td class="right" style="color:var(--success);font-weight:700;">${d.aa.toFixed(2)}</td>
+            <td class="right" style="color:var(--success);">${dAa === 0 ? '—' : '+' + dAa.toFixed(2)}</td>
+            <td class="right">${d.kl.toFixed(4)}</td>
+            <td class="right" style="color:${d.zeroByte ? 'var(--success)' : 'var(--primary)'};">${d.vramDelta}</td>
+            <td class="right">${d.quantHours.toFixed(1)}h</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function syncBuilder(d) {
+      document.querySelectorAll("#qatGroup .cb").forEach(b => b.classList.toggle("active", b.dataset.qat === d.qat));
+      document.getElementById("hcToggle").checked = !!d.hc;
+      document.querySelectorAll("#wfGroup .cb").forEach(b => b.classList.toggle("active", b.dataset.wf === d.wf));
+      document.querySelectorAll("#hdrGroup .cb").forEach(b => b.classList.toggle("active", b.dataset.hdr === d.hdr));
+      const s = document.getElementById("srowToggle");
+      s.checked = !!d.srow;
+      s.disabled = d.hdr === "explicit";
+    }
+
+    function selectSA(obj, updateControls, scrollToRow = false) {
+      selectedItem = obj;
+      if (updateControls) syncBuilder(obj);
+      renderSA();
+      renderDetail();
+      renderSATable();
+      if (scrollToRow) {
+        requestAnimationFrame(() => {
+          const tr = document.querySelector(`#saTableBody tr[data-id="${obj.id}"]`);
+          if (tr) {
+            tr.scrollIntoView({ behavior: "smooth", block: "center" });
+            tr.classList.remove("row-flash");
+            void tr.offsetWidth;
+            tr.classList.add("row-flash");
+          }
+        });
+      }
+    }
+
+    function renderBreakout() {
+      const list = DATA.techniques.filter(t => {
+        if (bFilter === "v1") return t.isV1;
+        if (bFilter === "vnext") return !t.isV1;
+        if (bFilter === "zero") return t.zeroByte;
+        if (bFilter === "big") return t.bigLeap;
+        return true;
+      });
+      const svg = document.getElementById("effortSvg");
+      const W = 680, H = 300, pad = { top: 24, right: 28, bottom: 44, left: 56 };
+      const pW = W - pad.left - pad.right, pH = H - pad.top - pad.bottom;
+      const sx = x => pad.left + (x / 10) * pW;
+      const sy = y => pad.top + pH - (y / 0.68) * pH;
+      let out = "";
+      [2, 4, 6, 8, 10].forEach(xv => {
+        const x = sx(xv);
+        out += `<line x1="${x}" y1="${pad.top}" x2="${x}" y2="${pad.top + pH}" stroke="var(--border)" stroke-dasharray="2 3" opacity="0.6" />`;
+        out += `<text x="${x}" y="${H - 22}" text-anchor="middle" fill="var(--muted)" font-size="12">${xv}/10</text>`;
+      });
+      [0, 0.2, 0.4, 0.6].forEach(yv => {
+        const y = sy(yv);
+        out += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="var(--border)" stroke-dasharray="2 3" opacity="0.6" />`;
+        out += `<text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" fill="var(--muted)" font-size="12">+${yv.toFixed(1)}</text>`;
+      });
+      out += `<text x="${pad.left + pW/2}" y="${H - 5}" text-anchor="middle" fill="var(--muted)" font-size="12">Engineering Effort (1 = Easy Post-Pass, 10 = Major Kernel Rewrite)</text>`;
+      out += `<text x="15" y="${pad.top + pH/2}" text-anchor="middle" fill="var(--muted)" font-size="12" transform="rotate(-90 15 ${pad.top + pH/2})">Est. AA Gain (+AA)</text>`;
+
+      list.forEach(t => {
+        const cx = sx(t.effortScore), cy = sy(t.aa - BASE.aa);
+        const klPct = ((t.kl - BASE.kl) / BASE.kl) * 100;
+        const r = Math.max(6.5, Math.min(17.5, Math.sqrt(Math.abs(klPct)) * 2.9));
+        const col = colorFor(t);
+        const [dx, dy, anc] = t.effortLbl || [10, -8, "start"];
+        out += `<g class="pt" data-bid="${t.id}">`;
+        out += `<circle cx="${cx}" cy="${cy}" r="${Math.max(15, r + 4)}" fill="transparent" />`;
+        if (t.isV1) out += `<circle class="pt-dot" cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" fill="${col}" fill-opacity="0.88" stroke="var(--bg)" stroke-width="2" />`;
+        else out += `<polygon class="pt-dot" points="${diamondPts(cx, cy, r)}" fill="${col}" fill-opacity="0.88" stroke="var(--bg)" stroke-width="2" />`;
+        out += `<text x="${cx + dx}" y="${cy + dy}" text-anchor="${anc}" fill="var(--fg)" font-size="12" font-weight="600" style="paint-order:stroke;stroke:var(--card);stroke-width:4px" pointer-events="none">${t.short} (${klPct.toFixed(0)}%)</text>`;
+        out += `</g>`;
+      });
+      svg.innerHTML = out;
+
+      document.getElementById("cardsGrid").innerHTML = list.map(t => {
+        const klPct = ((t.kl - BASE.kl) / BASE.kl) * 100;
+        const dAa = t.aa - BASE.aa;
+        return `
+          <article id="card-${t.id}" class="card">
+            <div class="between" style="align-items:flex-start;">
+              <h3>${t.name}</h3>
+              <div class="row">
+                <span class="badge ${t.isV1 ? 'badge-warn' : ''} mono">${t.isV1 ? 'FITQ 1.x' : 'FITQ Next'}</span>
+                <span class="badge ${t.zeroByte ? 'badge-green' : 'badge-blue'} mono">${t.vramDelta}</span>
+                <span class="badge mono">${t.status}</span>
+              </div>
+            </div>
+            <div class="grid-4 mono">
+              <div class="subcard"><div class="muted">AA Index</div><div style="color:var(--success);font-weight:700;">${t.aa.toFixed(2)}</div><div class="muted">+${dAa.toFixed(2)} AA</div></div>
+              <div class="subcard"><div class="muted">Est. KL</div><div style="font-weight:700;">~${t.kl.toFixed(4)}</div><div style="color:var(--success);">${klPct.toFixed(1)}%</div></div>
+              <div class="subcard"><div class="muted">Decode</div><div style="font-weight:700;">~${t.speed} t/s</div><div class="muted">${t.speedDelta}</div></div>
+              <div class="subcard"><div class="muted">Quant Time</div><div style="font-weight:700;">${t.quantHours.toFixed(1)}h</div><div style="color:var(--warning);">+${(t.quantHours - BASE.quant_hours).toFixed(1)}h</div></div>
+            </div>
+            <p class="muted"><strong style="color:var(--fg);">How it works:</strong> ${t.how}</p>
+            <div class="between" style="border-top:1px solid var(--border);padding-top:8px;">
+              <span><strong style="color:var(--primary);">Takeaway:</strong> ${t.verdict}</span>
+              <span class="muted mono">${t.effortLabel}</span>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    function barRow(label, val, sub, pct, col) {
+      return `
+        <div style="display:flex;flex-direction:column;gap:4px;">
+          <div class="between" style="font-size:12px;">
+            <span style="font-weight:500;">${label}</span>
+            <span class="mono"><strong>${val}</strong> <span class="muted">${sub}</span></span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, Math.min(100, pct)).toFixed(1)}%;background:${col};"></div></div>
+        </div>
+      `;
+    }
+
+    function renderImprove() {
+      const baseRow = {
+        id: "baseline", short: "Current Build (v1.0.5 + Recal)", isV1: true, zeroByte: true,
+        mse: BASE.mse, mseDelta: "Baseline", kl: BASE.kl, aa: BASE.aa,
+        vramGiB: BASE.vram_gib, vramDelta: "Baseline", ctxQ8: BASE.ctx_q8,
+        speed: BASE.speed_tps, speedDelta: "Baseline", quantHours: BASE.quant_hours
+      };
+      const allRows = [baseRow, ...DATA.techniques];
+      const list = allRows.filter(r => {
+        if (iFilter === "v1") return r.isV1;
+        if (iFilter === "vnext") return r.id === "baseline" || !r.isV1;
+        return true;
+      });
+      const isMse = iMode === "mse";
+      document.getElementById("impQTitle").textContent = isMse ? "1. Effective Weighted MSE (Lower = Better)" : "1. Projected Forward KL & AA (Lower KL = Smarter)";
+      document.getElementById("impQuality").innerHTML = list.map(r => barRow(
+        r.short,
+        isMse ? r.mse.toFixed(4) : `~${r.kl.toFixed(4)}`,
+        isMse ? `(${r.mseDelta})` : `(AA ~${r.aa.toFixed(2)})`,
+        ((isMse ? r.mse : r.kl) / 0.078) * 100,
+        colorFor(r)
+      )).join("");
+      document.getElementById("impTime").innerHTML = list.map(r => barRow(
+        r.short, `${r.quantHours.toFixed(1)}h`, `(+${(r.quantHours - BASE.quant_hours).toFixed(1)}h)`, (r.quantHours / 42) * 100, colorFor(r)
+      )).join("");
+      document.getElementById("impVram").innerHTML = list.map(r => barRow(
+        r.short, `${r.vramGiB.toFixed(1)} GiB`, `(${r.vramDelta} · ${r.ctxQ8})`, (r.vramGiB / 256) * 100, colorFor(r)
+      )).join("");
+      document.getElementById("impSpeed").innerHTML = list.map(r => barRow(
+        r.short, `~${r.speed} t/s`, `(${r.speedDelta})`, (r.speed / 170) * 100, colorFor(r)
+      )).join("");
+    }
+
+    async function init() {
+      const res = await fetch("./options.json");
+      DATA = await res.json();
+      BASE = DATA.baseline;
+      document.getElementById("baseBadge").textContent = `${BASE.label} · ${BASE.bpw_trunk} bpw`;
+      document.getElementById("baseDesc").textContent = `Baseline: ${BASE.recipe} (${BASE.mix}). Estimates vs. CPU-benchmarked values are tagged in options.json.`;
+      document.getElementById("baseStrip").textContent = `Base KL ~${BASE.kl.toFixed(4)} · AA ~${BASE.aa.toFixed(2)} · ${BASE.speed_tps} t/s · ${BASE.quant_hours.toFixed(1)}h`;
+      document.getElementById("fp8Note").textContent = `FP8 Ceiling: AA ${BASE.fp8_aa_ceiling.toFixed(2)}`;
+
+      const baseItem = {
+        id: "baseline", name: "Baseline (Running Now: v1.0.5 + --prefer-speed + Recal)", short: "Baseline",
+        kind: "baseline", isV1: true, qat: "none", hc: false, wf: "none", hdr: "none", srow: false,
+        speed: BASE.speed_tps, aa: BASE.aa, kl: BASE.kl, vramDelta: "+0 B", zeroByte: true,
+        quantHours: BASE.quant_hours, ctxQ8: BASE.ctx_q8,
+        note: "Active baseline: zero format changes, full v1.0.5 speed, and PR #41 router/norm drift recovery.",
+        lbl: [8, 16, "start"]
+      };
+      const singles = DATA.techniques.map(t => ({ ...t, kind: "single", note: t.verdict }));
+      const combos = DATA.combos.map(c => ({ ...c, kind: "combo" }));
+      SA_ITEMS = [baseItem, ...singles, ...combos];
+      ALL_BEST = computeBestMix(SA_ITEMS);
+
+      // Event delegation (zero DOM-destroy-on-hover bugs!)
+      document.getElementById("saSvg").addEventListener("click", e => {
+        const pt = e.target.closest(".pt");
+        if (!pt) return;
+        const found = saFiltered().find(x => x.id === pt.getAttribute("data-id"));
+        if (found) selectSA(found, true, true);
+      });
+      document.getElementById("saTableBody").addEventListener("click", e => {
+        const tr = e.target.closest("tr.tbl-row");
+        if (!tr) return;
+        const found = saFiltered().find(x => x.id === tr.getAttribute("data-id"));
+        if (found) selectSA(found, true, false);
+      });
+      document.getElementById("effortSvg").addEventListener("click", e => {
+        const pt = e.target.closest(".pt");
+        if (!pt) return;
+        const card = document.getElementById("card-" + pt.getAttribute("data-bid"));
+        if (card) {
+          card.scrollIntoView({ behavior: "smooth", block: "center" });
+          card.classList.remove("card-flash");
+          void card.offsetWidth;
+          card.classList.add("card-flash");
+        }
+      });
+
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          ["sa", "breakout", "improve"].forEach(k => {
+            document.getElementById("tab-" + k).classList.toggle("hidden", k !== btn.dataset.tab);
+          });
+        });
+      });
+      document.querySelectorAll(".sa-f").forEach(b => b.addEventListener("click", () => {
+        saFilter = b.dataset.f;
+        document.querySelectorAll(".sa-f").forEach(x => x.classList.remove("active"));
+        b.classList.add("active");
+        renderSA(); renderSATable();
+      }));
+      document.querySelectorAll(".sa-m").forEach(b => b.addEventListener("click", () => {
+        saMetric = b.dataset.m;
+        document.querySelectorAll(".sa-m").forEach(x => x.classList.remove("active"));
+        b.classList.add("active");
+        renderSA();
+      }));
+      document.getElementById("sortSelect").addEventListener("change", e => { saSort = e.target.value; renderSATable(); });
+
+      function resolveBuilder() {
+        const qat = document.querySelector("#qatGroup .active").dataset.qat;
+        const hc = document.getElementById("hcToggle").checked;
+        const wf = document.querySelector("#wfGroup .active").dataset.wf;
+        const hdr = document.querySelector("#hdrGroup .active").dataset.hdr;
+        const sEl = document.getElementById("srowToggle");
+        if (hdr === "explicit") { sEl.checked = true; sEl.disabled = true; } else sEl.disabled = false;
+        const obj = synthesizeCustom(qat, hc, wf, hdr, sEl.checked);
+        if (saFilter !== "all" && !saFiltered().some(x => x.id === obj.id)) {
+          saFilter = "all";
+          document.querySelectorAll(".sa-f").forEach(x => x.classList.toggle("active", x.dataset.f === "all"));
+        }
+        selectSA(obj, false, false);
+      }
+      ["#qatGroup", "#wfGroup", "#hdrGroup"].forEach(sel => {
+        document.querySelectorAll(sel + " .cb").forEach(btn => btn.addEventListener("click", () => {
+          document.querySelectorAll(sel + " .cb").forEach(x => x.classList.remove("active"));
+          btn.classList.add("active");
+          resolveBuilder();
+        }));
+      });
+      document.getElementById("hcToggle").addEventListener("change", resolveBuilder);
+      document.getElementById("srowToggle").addEventListener("change", resolveBuilder);
+      document.getElementById("resetBtn").addEventListener("click", () => selectSA(SA_ITEMS[0], true, false));
+
+      document.querySelectorAll(".bf-btn").forEach(b => b.addEventListener("click", () => {
+        bFilter = b.dataset.bf;
+        document.querySelectorAll(".bf-btn").forEach(x => x.classList.remove("active"));
+        b.classList.add("active");
+        renderBreakout();
+      }));
+      document.querySelectorAll(".if-btn").forEach(b => b.addEventListener("click", () => {
+        iFilter = b.dataset.if;
+        document.querySelectorAll(".if-btn").forEach(x => x.classList.remove("active"));
+        b.classList.add("active");
+        renderImprove();
+      }));
+      document.querySelectorAll(".im-btn").forEach(b => b.addEventListener("click", () => {
+        iMode = b.dataset.im;
+        document.querySelectorAll(".im-btn").forEach(x => x.classList.remove("active"));
+        b.classList.add("active");
+        renderImprove();
+      }));
+
+      selectSA(SA_ITEMS.find(x => x.id === "v1_fast_stack") || SA_ITEMS[0], true, false);
+      renderBreakout();
+      renderImprove();
+    }
+
+    init();
+  </script>
+</body>
+</html>
