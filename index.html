@@ -152,6 +152,7 @@
         <button class="tab-btn active" data-tab="sa">1. Speed vs. Accuracy</button>
         <button class="tab-btn" data-tab="breakout">2. Impact Breakout</button>
         <button class="tab-btn" data-tab="improve">3. Quant Improvement Charts</button>
+        <button class="tab-btn" data-tab="hw">4. Hardware Impact</button>
       </div>
       <div class="row muted mono" style="font-size:11px;" id="baseStrip"></div>
     </div>
@@ -337,6 +338,15 @@
         <div class="card"><h2>3. GPU Weight VRAM (256 GiB Cap)</h2><div id="impVram" style="display:flex;flex-direction:column;gap:8px;"></div></div>
         <div class="card"><h2>4. Decode Speed (4× 170HX + DFlash2)</h2><div id="impSpeed" style="display:flex;flex-direction:column;gap:8px;"></div></div>
       </div>
+    </section>
+
+    <!-- TAB 4: HARDWARE IMPACT -->
+    <section id="tab-hw" class="hidden" style="display:flex; flex-direction:column; gap:16px;">
+      <div class="card">
+        <h2>Impact by Hardware Class (2.0–3.0 bpw Options)</h2>
+        <p class="muted">How GPU memory bandwidth, ALU/Tensor headroom, and VRAM capacity change the positive and negative tradeoffs across hardware classes.</p>
+      </div>
+      <div id="hwGrid" class="grid-2"></div>
     </section>
   </div>
 
@@ -702,6 +712,29 @@
       )).join("");
     }
 
+    function renderHardware() {
+      const list = DATA.hardware_profiles || [];
+      document.getElementById("hwGrid").innerHTML = list.map(h => `
+        <article class="card">
+          <div class="between" style="align-items:flex-start;">
+            <h3>${h.name}</h3>
+            <span class="badge mono">${h.specs}</span>
+          </div>
+          <div class="subcard">
+            <div style="color:var(--success);font-weight:600;margin-bottom:3px;">Positive Impact</div>
+            <p class="muted">${h.positive}</p>
+          </div>
+          <div class="subcard">
+            <div style="color:var(--warning);font-weight:600;margin-bottom:3px;">Negative Impact</div>
+            <p class="muted">${h.negative}</p>
+          </div>
+          <div style="border-top:1px solid var(--border);padding-top:8px;">
+            <strong style="color:var(--primary);">Why:</strong> <span class="muted">${h.why}</span>
+          </div>
+        </article>
+      `).join("");
+    }
+
     async function init() {
       const res = await fetch("./options.json");
       DATA = await res.json();
@@ -753,7 +786,7 @@
         btn.addEventListener("click", () => {
           document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
           btn.classList.add("active");
-          ["sa", "breakout", "improve"].forEach(k => {
+          ["sa", "breakout", "improve", "hw"].forEach(k => {
             document.getElementById("tab-" + k).classList.toggle("hidden", k !== btn.dataset.tab);
           });
         });
@@ -819,6 +852,7 @@
       selectSA(SA_ITEMS.find(x => x.id === "v1_fast_stack") || SA_ITEMS[0], true, false);
       renderBreakout();
       renderImprove();
+      renderHardware();
     }
 
     init();

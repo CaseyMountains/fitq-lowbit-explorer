@@ -501,5 +501,39 @@
       "note": "Absolute theoretical ceiling on 4x 170HX (within 0.09 AA of FP8), trading 48.4h quant time & +2.6 GiB VRAM.",
       "lbl": [10, -11, "start"]
     }
+  ],
+  "hardware_profiles": [
+    {
+      "id": "blackwell_sm120",
+      "name": "Blackwell Workstation / High-VRAM (sm_120 — RTX PRO 6000, RTX 5090)",
+      "specs": "1.8 TB/s GDDR7 · High INT32/Tensor ALU · 32–96 GB VRAM",
+      "positive": "ALU-heavy unpack tricks (Sign-8, XOR cosets, 16x16 tile scales) have near-zero decode cost (<0.5-1%). Subspace Water-Filling rotation penalty drops to ~3-5% (vs 7-9% on older GPUs). 96 GB cards easily hold full MoE layers in VRAM for fast blockwise s_row QAT (+2h) and tuned sm_120 Viterbi search.",
+      "negative": "32 GB consumer cards (RTX 5090) still feel +1.3 to +2.6 GiB header overhead on large models where KV headroom is tight. Multi-pass PV-Tuning still adds significant quant hours.",
+      "why": "Blackwell has a very high compute-to-bandwidth ratio and strong Tensor Core / shared-memory pipelines, so extra register math and small block-KLT transforms hide almost completely behind GDDR7 memory latency."
+    },
+    {
+      "id": "datacenter_hbm",
+      "name": "High-Bandwidth HBM Datacenter (sm_80 / sm_90 — CMP 170HX, A100, H100)",
+      "specs": "1.5–3.3 TB/s HBM2e/HBM3 per card · Multi-GPU TP=4/8",
+      "positive": "+0 B FITQ 1.x options (Hot/Cold Expert Split + s_row Scale QAT) preserve full KV context and stay near peak decode speed (~150-152 t/s). Two-bucket MoE dispatch adds minimal overhead (~1-1.5%) alongside existing TP AllReduce barriers.",
+      "negative": "On Ampere (sm_80, especially power-capped cards), Subspace Water-Filling (~6.6-9.2% speed hit) and two-pass XOR Syndrome __popc decode (~1.5-2%) are more noticeable than on Blackwell. +VRAM headers (+2.6 GiB) directly eat long-context KV budget when packed near VRAM capacity.",
+      "why": "Aggregate HBM bandwidth across 4-8 cards is very high relative to per-SM integer/transform throughput on sm_80, making extra per-token transforms and bit-twiddling show up faster in decode latency."
+    },
+    {
+      "id": "consumer_24_32",
+      "name": "Consumer 24–32 GB GPUs (sm_86 / sm_89 — RTX 3090, 4090)",
+      "specs": "0.9–1.0 TB/s GDDR6X · 24 GB VRAM (multi-card or tight fit)",
+      "positive": "+0 B methods (Hot/Cold Expert Split, s_row Scale QAT) deliver large 2-3 bpw quality gains without pushing models over VRAM limits into PCIe offload. Decode is strongly bandwidth-bound, so simple register scales/flips hide well.",
+      "negative": "Heavy offline search passes (PV-Tuning, XOR Syndrome, Explicit Hybrid) take 2x-3x longer to quantize than on sm_120. Limited VRAM makes blockwise s_row QAT require expert streaming/offloading on very large MoEs, and +1.3 to +2.6 GiB headers can break single/dual-card fit.",
+      "why": "Tight per-card VRAM makes every extra GiB expensive (crossing the PCIe cliff kills speed), and older SMs lack sm_120's faster fused Viterbi throughput during offline conversion."
+    },
+    {
+      "id": "unified_memory",
+      "name": "Unified Memory / APU (Apple Silicon M-Ultra, AMD ROCm / Strix Halo)",
+      "specs": "256–819 GB/s unified memory · Large shared pool",
+      "positive": "Zero-runtime-overhead FITQ 1.x passes (s_row Scale QAT, PV-Tuning) give pure accuracy gains with 0.0% decode speed loss. Subspace Water-Filling (+0 B) improves quality without increasing bytes read per token. Large unified memory pools absorb +1.3-2.6 GiB headers without spilling.",
+      "negative": "Hot/Cold Expert Split reads ~3-4% more weight bytes on active tokens (hot experts at t3 vs t2/t2p5), which translates more directly into ~3-4% decode slowdown on lower-bandwidth unified memory. Multi-band subspace transforms and heavy Viterbi quant passes also run slower on Metal/ROCm than tuned CUDA.",
+      "why": "Unified memory systems are strictly bytes-read bound during batch=1 decode and have lower raw memory bandwidth than discrete HBM/GDDR7, so any technique that increases active bytes read per token has a proportional speed cost."
+    }
   ]
 }
