@@ -172,9 +172,7 @@
               <button data-f="pareto" class="sa-f">Best Mix Only</button>
             </div>
             <div class="row">
-              <span class="muted">Y-Axis:</span>
-              <button data-m="aa" class="sa-m active">AA Index</button>
-              <button data-m="kl" class="sa-m">KL Divergence</button>
+              <span class="badge badge-green mono">Y-Axis: Forward KL Divergence (Lower = Better ↑)</span>
             </div>
           </div>
 
@@ -203,7 +201,7 @@
           </div>
           <div class="between muted" style="font-size:11px; border-top:1px solid var(--border); padding-top:8px;">
             <span>Click any shape to highlight and jump to its row in the table below.</span>
-            <span class="mono" id="fp8Note"></span>
+            <span class="mono" id="fp8Note">Baseline KL = 0.0720 (0.0% = lossless FP8)</span>
           </div>
         </div>
 
@@ -262,10 +260,9 @@
           <div class="row">
             <span class="muted">Sort by:</span>
             <select id="sortSelect">
-              <option value="aa">Accuracy (AA Index ↓)</option>
+              <option value="kl">KL Divergence (best first)</option>
               <option value="speed">Decode Speed (t/s ↓)</option>
-              <option value="kl">KL Divergence (↑ best)</option>
-              <option value="efficiency">AA Gain per t/s Lost</option>
+              <option value="efficiency">KL Drop % per t/s Lost</option>
               <option value="quant">Quant Time (↑ fastest)</option>
             </select>
           </div>
@@ -278,9 +275,8 @@
                 <th>Spec</th>
                 <th class="right">Decode</th>
                 <th class="right">Δ Speed</th>
-                <th class="right">Est. AA</th>
-                <th class="right">Δ AA</th>
                 <th class="right">Est. KL</th>
+                <th class="right">KL Δ (%)</th>
                 <th class="right">VRAM Δ</th>
                 <th class="right">Quant Time</th>
               </tr>
@@ -328,12 +324,12 @@
           <button data-if="vnext" class="if-btn">FITQ Next</button>
         </div>
         <div class="row">
-          <button data-im="kl" class="im-btn active">Est. KL &amp; AA</button>
+          <button data-im="kl" class="im-btn active">Est. KL Divergence</button>
           <button data-im="mse" class="im-btn">Effective MSE</button>
         </div>
       </div>
       <div class="grid-2">
-        <div class="card"><h2 id="impQTitle">1. Projected Forward KL &amp; AA</h2><div id="impQuality" style="display:flex;flex-direction:column;gap:8px;"></div></div>
+        <div class="card"><h2 id="impQTitle">1. Projected Forward KL Divergence</h2><div id="impQuality" style="display:flex;flex-direction:column;gap:8px;"></div></div>
         <div class="card"><h2>2. Total Quant Time (Hours)</h2><div id="impTime" style="display:flex;flex-direction:column;gap:8px;"></div></div>
         <div class="card"><h2>3. GPU Weight VRAM (256 GiB Cap)</h2><div id="impVram" style="display:flex;flex-direction:column;gap:8px;"></div></div>
         <div class="card"><h2>4. Decode Speed (4× 170HX + DFlash2)</h2><div id="impSpeed" style="display:flex;flex-direction:column;gap:8px;"></div></div>
@@ -363,8 +359,7 @@
     let SA_ITEMS = [];
     let ALL_BEST = new Set();
     let saFilter = "all";
-    let saMetric = "aa";
-    let saSort = "aa";
+    let saSort = "kl";
     let selectedItem = null;
     let bFilter = "all";
     let iFilter = "all";
@@ -383,7 +378,7 @@
 
     function computeBestMix(list) {
       return new Set(list.filter(a => !list.some(b =>
-        b.id !== a.id && b.speed >= a.speed && b.aa >= a.aa && (b.speed > a.speed || b.aa > a.aa)
+        b.id !== a.id && b.speed >= a.speed && b.kl <= a.kl && (b.speed > a.speed || b.kl < a.kl)
       )).map(x => x.id));
     }
 
@@ -402,13 +397,11 @@
       if (hdr === "explicit") { trunk *= 0.900; speed -= 3; quant += 4.6; vram += 2.6; parts.push("Explicit"); }
       if (srow && hdr !== "explicit") { trunk *= 0.970; speed -= 1; quant += 0.1; parts.push("Sign-8"); }
       const kl = 0.0220 + trunk;
-      const frac = Math.max(0, Math.min(1, (BASE.kl - kl) / (BASE.kl - 0.0350)));
-      const aa = BASE.aa + 0.86 * Math.pow(frac, 0.86);
       const isV1 = wf === "none" && hdr === "none" && !srow;
       return {
         id: "custom", name: "Custom Combo: " + parts.join(" + "), short: "Custom (" + parts.join("+") + ")",
         kind: "combo", isV1, qat, hc, wf, hdr, srow, speed,
-        aa: Number(aa.toFixed(2)), kl: Number(kl.toFixed(4)),
+        kl: Number(kl.toFixed(4)),
         vramDelta: vram === 0 ? "+0 B" : `+${vram.toFixed(1)} GiB`,
         zeroByte: vram === 0, quantHours: Number(quant.toFixed(1)),
         ctxQ8: vram === 0 ? "400K" : (vram < 2 ? "388K" : "375K"),
@@ -437,9 +430,7 @@
       const W = 760, H = 440, pad = { top: 28, right: 36, bottom: 50, left: 64 };
       const pW = W - pad.left - pad.right, pH = H - pad.top - pad.bottom;
       const sx = v => pad.left + ((v - 131) / (155 - 131)) * pW;
-      const sy = d => saMetric === "aa"
-        ? pad.top + pH - ((d.aa - 33.50) / (34.55 - 33.50)) * pH
-        : pad.top + pH - ((0.075 - d.kl) / (0.075 - 0.035)) * pH;
+      const sy = d => pad.top + pH - ((0.075 - d.kl) / (0.075 - 0.035)) * pH;
 
       let out = "";
       [135, 140, 145, 150, 155].forEach(xv => {
@@ -448,28 +439,17 @@
         out += `<text x="${x}" y="${H - 26}" text-anchor="middle" fill="var(--muted)" font-size="12">${xv} t/s</text>`;
       });
 
-      if (saMetric === "aa") {
-        [33.6, 33.8, 34.0, 34.2, 34.4].forEach(yv => {
-          const y = pad.top + pH - ((yv - 33.50) / (34.55 - 33.50)) * pH;
-          out += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="var(--border)" stroke-dasharray="2 3" opacity="0.6" />`;
-          out += `<text x="${pad.left - 10}" y="${y + 4}" text-anchor="end" fill="var(--muted)" font-size="12">${yv.toFixed(1)}</text>`;
-        });
-        const yFp8 = pad.top + pH - ((BASE.fp8_aa_ceiling - 33.50) / (34.55 - 33.50)) * pH;
-        out += `<line x1="${pad.left}" y1="${yFp8}" x2="${W - pad.right}" y2="${yFp8}" stroke="var(--primary)" stroke-dasharray="5 4" stroke-width="1.5" />`;
-        out += `<text x="${W - pad.right - 4}" y="${yFp8 - 6}" text-anchor="end" fill="var(--primary)" font-size="12" font-weight="600">FP8 Ceiling (~${BASE.fp8_aa_ceiling.toFixed(2)} AA)</text>`;
-      } else {
-        [0.072, 0.064, 0.056, 0.048, 0.040].forEach(yv => {
-          const y = pad.top + pH - ((0.075 - yv) / (0.075 - 0.035)) * pH;
-          out += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="var(--border)" stroke-dasharray="2 3" opacity="0.6" />`;
-          out += `<text x="${pad.left - 10}" y="${y + 4}" text-anchor="end" fill="var(--muted)" font-size="12">${yv.toFixed(3)}</text>`;
-        });
-      }
+      [0.072, 0.064, 0.056, 0.048, 0.040].forEach(yv => {
+        const y = pad.top + pH - ((0.075 - yv) / (0.075 - 0.035)) * pH;
+        out += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="var(--border)" stroke-dasharray="2 3" opacity="0.6" />`;
+        out += `<text x="${pad.left - 10}" y="${y + 4}" text-anchor="end" fill="var(--muted)" font-size="12">${yv.toFixed(3)}</text>`;
+      });
 
-      out += `<text x="${pad.left + pW/2}" y="${H - 6}" text-anchor="middle" fill="var(--muted)" font-size="12">Decode Speed on 4× CMP 170HX w/ DFlash2 (tok/s · Faster →)</text>`;
-      out += `<text x="16" y="${pad.top + pH/2}" text-anchor="middle" fill="var(--muted)" font-size="12" transform="rotate(-90 16 ${pad.top + pH/2})">${saMetric === "aa" ? "Est. AA Intelligence Index (Higher = Better)" : "Est. KL Divergence (Lower = Better ↑)"}</text>`;
+      out += `<text x="${pad.left + pW/2}" y="${H - 6}" text-anchor="middle" fill="var(--muted)" font-size="12">Decode Speed (tok/s · Faster →)</text>`;
+      out += `<text x="16" y="${pad.top + pH/2}" text-anchor="middle" fill="var(--muted)" font-size="12" transform="rotate(-90 16 ${pad.top + pH/2})">Est. Forward KL Divergence (Lower = Better ↑)</text>`;
 
       const visBest = computeBestMix(list);
-      const pts = list.filter(d => visBest.has(d.id)).sort((a, b) => a.speed - b.speed || b.aa - a.aa);
+      const pts = list.filter(d => visBest.has(d.id)).sort((a, b) => a.speed - b.speed || a.kl - b.kl);
       if (pts.length >= 2) {
         const dPath = pts.map((p, i) => `${i === 0 ? "M" : "L"} ${sx(p.speed).toFixed(1)} ${sy(p).toFixed(1)}`).join(" ");
         out += `<path d="${dPath}" fill="none" stroke="var(--success)" stroke-width="2" stroke-dasharray="5 4" opacity="0.8" />`;
@@ -508,7 +488,6 @@
     function renderDetail() {
       const d = selectedItem;
       const dSp = d.speed - BASE.speed_tps;
-      const dAa = d.aa - BASE.aa;
       const klPct = ((d.kl - BASE.kl) / BASE.kl) * 100;
       const dQ = d.quantHours - BASE.quant_hours;
       const isBest = ALL_BEST.has(d.id);
@@ -521,10 +500,10 @@
           <span class="badge ${isBest ? 'badge-green' : ''} mono">${isBest ? 'Best Mix' : (d.id === 'custom' ? 'Custom' : 'Behind Best Mix')}</span>
         </div>
         <div class="stat-grid mono">
+          <div class="subcard"><div class="muted">Est. KL Divergence</div><div style="font-weight:700;font-size:14px;color:var(--success);">${d.kl.toFixed(4)}</div><div style="color:var(--success);">${klPct === 0 ? 'Baseline' : klPct.toFixed(1) + '% vs base'}</div></div>
           <div class="subcard"><div class="muted">Decode Speed</div><div style="font-weight:700;font-size:14px;">~${d.speed} t/s</div><div style="color:${dSp === 0 ? 'var(--success)' : 'var(--warning)'}">${dSp === 0 ? '0.0% loss' : dSp + ' t/s'}</div></div>
-          <div class="subcard"><div class="muted">Est. AA Index</div><div style="font-weight:700;font-size:14px;color:var(--success);">${d.aa.toFixed(2)}</div><div style="color:var(--success);">${dAa >= 0 ? '+' : ''}${dAa.toFixed(2)} AA</div></div>
-          <div class="subcard"><div class="muted">Est. KL</div><div style="font-weight:700;">${d.kl.toFixed(4)}</div><div style="color:var(--success);">${klPct.toFixed(1)}% vs base</div></div>
-          <div class="subcard"><div class="muted">VRAM / Quant</div><div style="font-weight:700;">${d.vramDelta} · ${d.quantHours.toFixed(1)}h</div><div class="muted">+${dQ.toFixed(1)}h · ${d.ctxQ8} q8</div></div>
+          <div class="subcard"><div class="muted">VRAM Delta</div><div style="font-weight:700;">${d.vramDelta}</div><div class="muted">Ctx: ${d.ctxQ8} q8</div></div>
+          <div class="subcard"><div class="muted">Quant Time</div><div style="font-weight:700;">${d.quantHours.toFixed(1)}h</div><div class="muted">+${dQ.toFixed(1)}h vs base</div></div>
         </div>
         <p class="muted">${d.note || d.verdict || ""}</p>
       `;
@@ -533,17 +512,19 @@
     function renderSATable() {
       const list = [...saFiltered()];
       list.sort((a, b) => {
-        if (saSort === "aa") return b.aa - a.aa || b.speed - a.speed;
-        if (saSort === "speed") return b.speed - a.speed || b.aa - a.aa;
-        if (saSort === "kl") return a.kl - b.kl;
+        if (saSort === "kl") return a.kl - b.kl || b.speed - a.speed;
+        if (saSort === "speed") return b.speed - a.speed || a.kl - b.kl;
         if (saSort === "quant") return a.quantHours - b.quantHours;
         if (saSort === "efficiency") {
-          return ((b.aa - BASE.aa) / Math.max(0.4, BASE.speed_tps - b.speed)) - ((a.aa - BASE.aa) / Math.max(0.4, BASE.speed_tps - a.speed));
+          const dropA = ((BASE.kl - a.kl) / BASE.kl) * 100;
+          const dropB = ((BASE.kl - b.kl) / BASE.kl) * 100;
+          return (dropB / Math.max(0.4, BASE.speed_tps - b.speed)) - (dropA / Math.max(0.4, BASE.speed_tps - a.speed));
         }
         return 0;
       });
       document.getElementById("saTableBody").innerHTML = list.map(d => {
-        const dSp = d.speed - BASE.speed_tps, dAa = d.aa - BASE.aa;
+        const dSp = d.speed - BASE.speed_tps;
+        const klPct = ((d.kl - BASE.kl) / BASE.kl) * 100;
         const isSel = d.id === selectedItem.id, isBest = ALL_BEST.has(d.id);
         return `
           <tr class="tbl-row ${isSel ? 'row-selected' : ''}" data-id="${d.id}">
@@ -557,9 +538,8 @@
             <td style="color:${d.isV1 ? 'var(--warning)' : 'var(--muted)'};">${d.isV1 ? 'FITQ 1.x' : 'FITQ Next'}</td>
             <td class="right">${d.speed} t/s</td>
             <td class="right" style="color:${dSp < 0 ? 'var(--warning)' : 'var(--success)'};">${dSp === 0 ? '0 t/s' : dSp + ' t/s'}</td>
-            <td class="right" style="color:var(--success);font-weight:700;">${d.aa.toFixed(2)}</td>
-            <td class="right" style="color:var(--success);">${dAa === 0 ? '—' : '+' + dAa.toFixed(2)}</td>
-            <td class="right">${d.kl.toFixed(4)}</td>
+            <td class="right" style="color:var(--success);font-weight:700;">${d.kl.toFixed(4)}</td>
+            <td class="right" style="color:var(--success);">${klPct === 0 ? '—' : klPct.toFixed(1) + '%'}</td>
             <td class="right" style="color:${d.zeroByte ? 'var(--success)' : 'var(--primary)'};">${d.vramDelta}</td>
             <td class="right">${d.quantHours.toFixed(1)}h</td>
           </tr>
@@ -608,39 +588,38 @@
       const W = 680, H = 300, pad = { top: 24, right: 28, bottom: 44, left: 56 };
       const pW = W - pad.left - pad.right, pH = H - pad.top - pad.bottom;
       const sx = x => pad.left + (x / 10) * pW;
-      const sy = y => pad.top + pH - (y / 0.68) * pH;
+      const sy = y => pad.top + pH - (y / 38) * pH;
       let out = "";
       [2, 4, 6, 8, 10].forEach(xv => {
         const x = sx(xv);
         out += `<line x1="${x}" y1="${pad.top}" x2="${x}" y2="${pad.top + pH}" stroke="var(--border)" stroke-dasharray="2 3" opacity="0.6" />`;
         out += `<text x="${x}" y="${H - 22}" text-anchor="middle" fill="var(--muted)" font-size="12">${xv}/10</text>`;
       });
-      [0, 0.2, 0.4, 0.6].forEach(yv => {
+      [0, 10, 20, 30].forEach(yv => {
         const y = sy(yv);
         out += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="var(--border)" stroke-dasharray="2 3" opacity="0.6" />`;
-        out += `<text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" fill="var(--muted)" font-size="12">+${yv.toFixed(1)}</text>`;
+        out += `<text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" fill="var(--muted)" font-size="12">-${yv}%</text>`;
       });
       out += `<text x="${pad.left + pW/2}" y="${H - 5}" text-anchor="middle" fill="var(--muted)" font-size="12">Engineering Effort (1 = Easy Post-Pass, 10 = Major Kernel Rewrite)</text>`;
-      out += `<text x="15" y="${pad.top + pH/2}" text-anchor="middle" fill="var(--muted)" font-size="12" transform="rotate(-90 15 ${pad.top + pH/2})">Est. AA Gain (+AA)</text>`;
+      out += `<text x="15" y="${pad.top + pH/2}" text-anchor="middle" fill="var(--muted)" font-size="12" transform="rotate(-90 15 ${pad.top + pH/2})">Est. KL Reduction (% Drop)</text>`;
 
       list.forEach(t => {
-        const cx = sx(t.effortScore), cy = sy(t.aa - BASE.aa);
-        const klPct = ((t.kl - BASE.kl) / BASE.kl) * 100;
-        const r = Math.max(6.5, Math.min(17.5, Math.sqrt(Math.abs(klPct)) * 2.9));
+        const klDrop = ((BASE.kl - t.kl) / BASE.kl) * 100;
+        const cx = sx(t.effortScore), cy = sy(klDrop);
+        const r = Math.max(6.5, Math.min(17.5, Math.sqrt(Math.abs(klDrop)) * 2.9));
         const col = colorFor(t);
         const [dx, dy, anc] = t.effortLbl || [10, -8, "start"];
         out += `<g class="pt" data-bid="${t.id}">`;
         out += `<circle cx="${cx}" cy="${cy}" r="${Math.max(15, r + 4)}" fill="transparent" />`;
         if (t.isV1) out += `<circle class="pt-dot" cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" fill="${col}" fill-opacity="0.88" stroke="var(--bg)" stroke-width="2" />`;
         else out += `<polygon class="pt-dot" points="${diamondPts(cx, cy, r)}" fill="${col}" fill-opacity="0.88" stroke="var(--bg)" stroke-width="2" />`;
-        out += `<text x="${cx + dx}" y="${cy + dy}" text-anchor="${anc}" fill="var(--fg)" font-size="12" font-weight="600" style="paint-order:stroke;stroke:var(--card);stroke-width:4px" pointer-events="none">${t.short} (${klPct.toFixed(0)}%)</text>`;
+        out += `<text x="${cx + dx}" y="${cy + dy}" text-anchor="${anc}" fill="var(--fg)" font-size="12" font-weight="600" style="paint-order:stroke;stroke:var(--card);stroke-width:4px" pointer-events="none">${t.short} (-${klDrop.toFixed(0)}%)</text>`;
         out += `</g>`;
       });
       svg.innerHTML = out;
 
       document.getElementById("cardsGrid").innerHTML = list.map(t => {
         const klPct = ((t.kl - BASE.kl) / BASE.kl) * 100;
-        const dAa = t.aa - BASE.aa;
         return `
           <article id="card-${t.id}" class="card">
             <div class="between" style="align-items:flex-start;">
@@ -652,8 +631,8 @@
               </div>
             </div>
             <div class="grid-4 mono">
-              <div class="subcard"><div class="muted">AA Index</div><div style="color:var(--success);font-weight:700;">${t.aa.toFixed(2)}</div><div class="muted">+${dAa.toFixed(2)} AA</div></div>
-              <div class="subcard"><div class="muted">Est. KL</div><div style="font-weight:700;">~${t.kl.toFixed(4)}</div><div style="color:var(--success);">${klPct.toFixed(1)}%</div></div>
+              <div class="subcard"><div class="muted">Est. KL</div><div style="color:var(--success);font-weight:700;">~${t.kl.toFixed(4)}</div><div style="color:var(--success);">${klPct.toFixed(1)}% KL</div></div>
+              <div class="subcard"><div class="muted">Eff. MSE</div><div style="font-weight:700;">${t.mse.toFixed(4)}</div><div class="muted">${t.mseDelta}</div></div>
               <div class="subcard"><div class="muted">Decode</div><div style="font-weight:700;">~${t.speed} t/s</div><div class="muted">${t.speedDelta}</div></div>
               <div class="subcard"><div class="muted">Quant Time</div><div style="font-weight:700;">${t.quantHours.toFixed(1)}h</div><div style="color:var(--warning);">+${(t.quantHours - BASE.quant_hours).toFixed(1)}h</div></div>
             </div>
@@ -693,14 +672,17 @@
         return true;
       });
       const isMse = iMode === "mse";
-      document.getElementById("impQTitle").textContent = isMse ? "1. Effective Weighted MSE (Lower = Better)" : "1. Projected Forward KL & AA (Lower KL = Smarter)";
-      document.getElementById("impQuality").innerHTML = list.map(r => barRow(
-        r.short,
-        isMse ? r.mse.toFixed(4) : `~${r.kl.toFixed(4)}`,
-        isMse ? `(${r.mseDelta})` : `(AA ~${r.aa.toFixed(2)})`,
-        ((isMse ? r.mse : r.kl) / 0.078) * 100,
-        colorFor(r)
-      )).join("");
+      document.getElementById("impQTitle").textContent = isMse ? "1. Effective Weighted MSE (Lower = Better)" : "1. Projected Forward KL Divergence (Lower = Better)";
+      document.getElementById("impQuality").innerHTML = list.map(r => {
+        const klPct = ((r.kl - BASE.kl) / BASE.kl) * 100;
+        return barRow(
+          r.short,
+          isMse ? r.mse.toFixed(4) : `~${r.kl.toFixed(4)}`,
+          isMse ? `(${r.mseDelta})` : (klPct === 0 ? "(Baseline)" : `(${klPct.toFixed(1)}%)`),
+          ((isMse ? r.mse : r.kl) / 0.078) * 100,
+          colorFor(r)
+        );
+      }).join("");
       document.getElementById("impTime").innerHTML = list.map(r => barRow(
         r.short, `${r.quantHours.toFixed(1)}h`, `(+${(r.quantHours - BASE.quant_hours).toFixed(1)}h)`, (r.quantHours / 42) * 100, colorFor(r)
       )).join("");
@@ -741,8 +723,8 @@
       BASE = DATA.baseline;
       document.getElementById("baseBadge").textContent = `${BASE.label} · ${BASE.bpw_trunk} bpw`;
       document.getElementById("baseDesc").textContent = `Baseline: ${BASE.recipe} (${BASE.mix}). Estimates vs. CPU-benchmarked values are tagged in options.json.`;
-      document.getElementById("baseStrip").textContent = `Base KL ~${BASE.kl.toFixed(4)} · AA ~${BASE.aa.toFixed(2)} · ${BASE.speed_tps} t/s · ${BASE.quant_hours.toFixed(1)}h`;
-      document.getElementById("fp8Note").textContent = `FP8 Ceiling: AA ${BASE.fp8_aa_ceiling.toFixed(2)}`;
+      document.getElementById("baseStrip").textContent = `Base KL ~${BASE.kl.toFixed(4)} · ${BASE.speed_tps} t/s · ${BASE.quant_hours.toFixed(1)}h`;
+      document.getElementById("fp8Note").textContent = `Baseline KL = ${BASE.kl.toFixed(4)} (0.000 = lossless FP8)`;
 
       const baseItem = {
         id: "baseline", name: "Baseline (Running Now: v1.0.5 + --prefer-speed + Recal)", short: "Baseline",
