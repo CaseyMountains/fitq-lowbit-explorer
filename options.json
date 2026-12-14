@@ -2,7 +2,7 @@
   "schema_version": 1,
   "updated": "2026-12-14",
   "baseline": {
-    "label": "GLM-5.3 753B (4x CMP 170HX, TP=4)",
+    "label": "2.0–3.0 bpw Low-Bit Reference",
     "recipe": "fitq v1.0.5 + --prefer-speed --allow-lowbit --quality max + PR #41 recal",
     "bpw_trunk": 2.34,
     "bpw_total": 2.39,
@@ -12,10 +12,10 @@
     "aa": 33.60,
     "mse": 0.0720,
     "speed_tps": 152,
-    "speed_range": "130-175 t/s (w/ DFlash2 t6)",
+    "speed_range": "100% relative decode baseline",
     "vram_gib": 209.8,
-    "ctx_q8": "400K",
-    "ctx_bf16": "200K",
+    "ctx_q8": "Base KV",
+    "ctx_bf16": "Base KV",
     "quant_hours": 28.0
   },
   "techniques": [
@@ -47,7 +47,7 @@
       "ctxQ8": "400K",
       "quantHours": 28.3,
       "how": "MoE router traffic is Zipf-skewed (top 20% experts handle ~54% of tokens). Splits each layer's 256 experts into 2 buckets (top-61 hot @ t3, cold-195 @ t2) at the exact same 2.24 bpw routed budget using fitq's existing --allow-split-groups format support.",
-      "verdict": "Highest-ROI FITQ 1.x win: -18.9% whole-model KL at +0 B VRAM and ~150 t/s; needs 2-bucket planner mode + 2-bucket runtime MoE dispatch.",
+      "verdict": "Highest-ROI FITQ 1.x win: -18.9% whole-model KL at +0 B VRAM and ~98.7% decode speed; needs 2-bucket planner mode + 2-bucket runtime MoE dispatch.",
       "lbl": [-12, 4, "end"],
       "effortLbl": [12, 4, "start"]
     },
@@ -73,13 +73,13 @@
       "kl": 0.0680,
       "aa": 33.75,
       "speed": 152,
-      "speedDelta": "0.0% (152 t/s exact)",
+      "speedDelta": "0.0% (no speed loss)",
       "vramGiB": 209.8,
       "vramDelta": "+0 B",
       "ctxQ8": "400K",
       "quantHours": 30.0,
       "how": "fitq sets FP16 s_row once from unweighted row RMS before LDLQ error feedback runs. Freezes trellis states and optimizes existing FP16 s_row vectors (+ norms/routers) block-by-block on >=150K calibration tokens with L2 anchoring to prevent cold-expert overfitting.",
-      "verdict": "Zero runtime cost (152 t/s), +0 B VRAM, and zero format or kernel changes.",
+      "verdict": "Zero runtime cost (100% decode speed), +0 B VRAM, and zero format or kernel changes.",
       "lbl": [-10, 4, "end"],
       "effortLbl": [-10, -11, "end"]
     },
@@ -105,13 +105,13 @@
       "kl": 0.0635,
       "aa": 33.85,
       "speed": 152,
-      "speedDelta": "0.0% (152 t/s exact)",
+      "speedDelta": "0.0% (no speed loss)",
       "vramGiB": 209.8,
       "vramDelta": "+0 B",
       "ctxQ8": "400K",
       "quantHours": 39.5,
       "how": "Runs 1-2 alternating coordinate-descent passes after LDLQ: re-searches discrete Viterbi trellis paths on high-sensitivity matrices against end-to-end block residual, interleaved with s_row updates.",
-      "verdict": "Zero runtime or format cost (152 t/s, FITQ 1.x), but +11.5h extra quant time makes it an overnight-only pass.",
+      "verdict": "Zero runtime or format cost (100% decode speed, FITQ 1.x), but +41% extra quant time makes it an overnight-only pass.",
       "lbl": [-10, -10, "end"],
       "effortLbl": [0, -15, "middle"]
     },
@@ -143,7 +143,7 @@
       "ctxQ8": "400K",
       "quantHours": 28.1,
       "how": "Borrows the unused sign bit + bottom 2 mantissa bits of positive FP16 s_row to store a 3-bit selector picking the lowest-peak Hadamard sign flip per row before Viterbi runs.",
-      "verdict": "Virtually free (+0.1h quant, +0 B), stacks cleanly with any FITQ Next format.",
+      "verdict": "Virtually free (+0.4% quant time, +0 B), stacks cleanly with any FITQ Next format.",
       "lbl": [-10, 14, "end"],
       "effortLbl": [-6, 18, "start"]
     },
@@ -175,7 +175,7 @@
       "ctxQ8": "388K",
       "quantHours": 28.2,
       "how": "One s_row spans 8-28 tiles (2,048-7,168 cols) while LDLQ error feedback inflates variance across later tiles. Adds an analytic 4-bit multiplier per 16x16 (256w) tile (+0.016 bpw).",
-      "verdict": "Analytic fit (+0.2h, zero search), though beaten in ROI by +0 B FITQ 1.x s_row QAT.",
+      "verdict": "Analytic fit (+0.7% quant time, zero search), though beaten in ROI by +0 B FITQ 1.x s_row QAT.",
       "lbl": [10, 4, "start"],
       "effortLbl": [10, 14, "start"]
     },
@@ -335,7 +335,7 @@
       "ctxQ8": "400K",
       "quantHours": 32.0,
       "how": "Allocates 3.5 bpw to the top 25% active subspace, 2.0 bpw to the middle 25%, and 1.25 bpw to the bottom 50% nullspace — exact 2.000 bpw average, -53.7% weighted functional MSE.",
-      "verdict": "Largest single algorithmic jump (near-FP8 parity on 4 cards) and stacks orthogonally with Hot/Cold Experts.",
+      "verdict": "Largest single algorithmic jump (near-FP8 parity at 2.34 bpw) and stacks orthogonally with Hot/Cold Experts.",
       "lbl": [-10, 15, "end"],
       "effortLbl": [-15, 20, "end"]
     }
@@ -358,7 +358,7 @@
       "zeroByte": true,
       "quantHours": 30.3,
       "ctxQ8": "400K",
-      "note": "Matches 2-Band Subspace Water-Filling (AA ~34.00) at +8 t/s faster decode (150 t/s) with zero CUDA kernel rewrites.",
+      "note": "Nearly matches 2-Band Subspace Water-Filling KL at ~5.3% faster decode (98.7% vs 93.4%) with zero CUDA kernel rewrites.",
       "lbl": [-12, -10, "end"]
     },
     {
@@ -378,7 +378,7 @@
       "zeroByte": true,
       "quantHours": 39.8,
       "ctxQ8": "400K",
-      "note": "Ceiling of pure FITQ 1.x (+0 B, 150 t/s, AA ~34.08): beats solo 2-Band Water-Filling without touching low-level CUDA kernels.",
+      "note": "Ceiling of pure FITQ 1.x (+0 B, 98.7% decode speed, -27.8% KL): beats solo 2-Band Water-Filling without touching low-level CUDA kernels.",
       "lbl": [-12, -12, "end"]
     },
     {
@@ -398,7 +398,7 @@
       "zeroByte": true,
       "quantHours": 31.1,
       "ctxQ8": "400K",
-      "note": "Adds free Sign-8 packing to 2-Band Water-Fill; edged out on MoEs by FITQ 1.x Max Stack at 150 t/s.",
+      "note": "Adds free Sign-8 packing to 2-Band Water-Fill; edged out on MoEs by FITQ 1.x Max Stack at ~98.7% decode speed.",
       "lbl": [10, -8, "start"]
     },
     {
@@ -418,7 +418,7 @@
       "zeroByte": true,
       "quantHours": 33.3,
       "ctxQ8": "400K",
-      "note": "Stacks channel water-filling + expert water-filling + s_row QAT (+0 B): beats solo 3-Band at +2 t/s faster decode.",
+      "note": "Stacks channel water-filling + expert water-filling + s_row QAT (+0 B): beats solo 3-Band KL at ~1.3% faster decode.",
       "lbl": [10, -10, "start"]
     },
     {
@@ -478,7 +478,7 @@
       "zeroByte": true,
       "quantHours": 34.4,
       "ctxQ8": "400K",
-      "note": "Orthogonal channel + expert water-filling + s_row QAT + Sign-8: within 0.13 AA of FP8 at +0 B and full 400K q8 ctx.",
+      "note": "Orthogonal channel + expert water-filling + s_row QAT + Sign-8: -44.2% KL reduction at +0 B VRAM overhead.",
       "lbl": [10, -11, "start"]
     },
     {
@@ -498,7 +498,7 @@
       "zeroByte": false,
       "quantHours": 48.4,
       "ctxQ8": "375K",
-      "note": "Absolute theoretical ceiling on 4x 170HX (within 0.09 AA of FP8), trading 48.4h quant time & +2.6 GiB VRAM.",
+      "note": "Absolute theoretical ceiling (-47.2% KL reduction), trading +73% quant time & +1.2% weight VRAM overhead.",
       "lbl": [10, -11, "start"]
     }
   ],
@@ -515,7 +515,7 @@
       "id": "datacenter_hbm",
       "name": "High-Bandwidth HBM Datacenter (sm_80 / sm_90 — CMP 170HX, A100, H100)",
       "specs": "1.5–3.3 TB/s HBM2e/HBM3 per card · Multi-GPU TP=4/8",
-      "positive": "+0 B FITQ 1.x options (Hot/Cold Expert Split + s_row Scale QAT) preserve full KV context and stay near peak decode speed (~150-152 t/s). Two-bucket MoE dispatch adds minimal overhead (~1-1.5%) alongside existing TP AllReduce barriers.",
+      "positive": "+0 B FITQ 1.x options (Hot/Cold Expert Split + s_row Scale QAT) preserve full KV context and stay near peak decode speed (~98.5–100% of baseline). Two-bucket MoE dispatch adds minimal overhead (~1-1.5%) alongside existing TP AllReduce barriers.",
       "negative": "On Ampere (sm_80, especially power-capped cards), Subspace Water-Filling (~6.6-9.2% speed hit) and two-pass XOR Syndrome __popc decode (~1.5-2%) are more noticeable than on Blackwell. +VRAM headers (+2.6 GiB) directly eat long-context KV budget when packed near VRAM capacity.",
       "why": "Aggregate HBM bandwidth across 4-8 cards is very high relative to per-SM integer/transform throughput on sm_80, making extra per-token transforms and bit-twiddling show up faster in decode latency."
     },

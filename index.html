@@ -193,14 +193,14 @@
               <svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--success)" stroke-width="1.5" stroke-dasharray="2.5 1.5"/></svg>
               <strong>Dashed Ring = Best Speed/Accuracy Mix</strong>
             </span>
-            <span class="muted mono" style="margin-left:auto;">Size = Quant Time (28h→48h)</span>
+            <span class="muted mono" style="margin-left:auto;">Size = Relative Quant Time (1.0×→1.7×)</span>
           </div>
 
           <div class="svg-wrap">
             <svg id="saSvg" class="chart" viewBox="0 0 760 440" role="img" aria-label="Speed vs Accuracy Chart"></svg>
           </div>
           <div class="between muted" style="font-size:11px; border-top:1px solid var(--border); padding-top:8px;">
-            <span>Click any shape to highlight and jump to its row in the table below.</span>
+            <span>Click any shape to inspect it and highlight its row in the table below.</span>
             <span class="mono" id="fp8Note">Baseline KL = 0.0720 (0.0% = lossless FP8)</span>
           </div>
         </div>
@@ -261,9 +261,9 @@
             <span class="muted">Sort by:</span>
             <select id="sortSelect">
               <option value="kl">KL Divergence (best first)</option>
-              <option value="speed">Decode Speed (t/s ↓)</option>
-              <option value="efficiency">KL Drop % per t/s Lost</option>
-              <option value="quant">Quant Time (↑ fastest)</option>
+              <option value="speed">Relative Decode Speed (% ↓)</option>
+              <option value="efficiency">KL Drop % per 1% Speed Lost</option>
+              <option value="quant">Relative Quant Time (↑ fastest)</option>
             </select>
           </div>
         </div>
@@ -273,12 +273,13 @@
               <tr>
                 <th>Configuration</th>
                 <th>Spec</th>
-                <th class="right">Decode</th>
+                <th class="right">Rel. Speed</th>
                 <th class="right">Δ Speed</th>
                 <th class="right">Est. KL</th>
                 <th class="right">KL Δ (%)</th>
-                <th class="right">VRAM Δ</th>
+                <th class="right">Size Δ</th>
                 <th class="right">Quant Time</th>
+                <th class="right">Details</th>
               </tr>
             </thead>
             <tbody id="saTableBody" class="mono"></tbody>
@@ -330,9 +331,9 @@
       </div>
       <div class="grid-2">
         <div class="card"><h2 id="impQTitle">1. Projected Forward KL Divergence</h2><div id="impQuality" style="display:flex;flex-direction:column;gap:8px;"></div></div>
-        <div class="card"><h2>2. Total Quant Time (Hours)</h2><div id="impTime" style="display:flex;flex-direction:column;gap:8px;"></div></div>
-        <div class="card"><h2>3. GPU Weight VRAM (256 GiB Cap)</h2><div id="impVram" style="display:flex;flex-direction:column;gap:8px;"></div></div>
-        <div class="card"><h2>4. Decode Speed (4× 170HX + DFlash2)</h2><div id="impSpeed" style="display:flex;flex-direction:column;gap:8px;"></div></div>
+        <div class="card"><h2>2. Relative Quant Time (vs. 1.00× Baseline)</h2><div id="impTime" style="display:flex;flex-direction:column;gap:8px;"></div></div>
+        <div class="card"><h2>3. Relative Weight Size / VRAM Overhead</h2><div id="impVram" style="display:flex;flex-direction:column;gap:8px;"></div></div>
+        <div class="card"><h2>4. Relative Decode Speed (% of Baseline)</h2><div id="impSpeed" style="display:flex;flex-direction:column;gap:8px;"></div></div>
       </div>
     </section>
 
@@ -369,6 +370,102 @@
       if (d.id === "custom") return "var(--primary)";
       if (d.isV1) return "var(--warning)";
       return d.zeroByte ? "var(--success)" : "var(--purple)";
+    }
+
+    function relSpeedPct(d) {
+      return (d.speed / BASE.speed_tps) * 100;
+    }
+
+    function relSpeedDelta(d) {
+      return relSpeedPct(d) - 100;
+    }
+
+    function relQuantMult(d) {
+      return d.quantHours / BASE.quant_hours;
+    }
+
+    function relSizeLabel(d) {
+      if (d.zeroByte || d.vramDelta === "+0 B") return "+0% (+0 B)";
+      const m = String(d.vramDelta || "").match(/([+-]?\d+(?:\.\d+)?)/);
+      if (m && BASE.vram_gib) {
+        const pct = (parseFloat(m[1]) / BASE.vram_gib) * 100;
+        return `+${pct.toFixed(1)}% weight bytes`;
+      }
+      return d.vramDelta || "+0 B";
+    }
+
+    function getComponentTechs(d) {
+      if (!DATA) return [];
+      const byId = id => DATA.techniques.find(t => t.id === id);
+      if (d.kind === "single") {
+        const self = byId(d.id);
+        return self ? [self] : [];
+      }
+      const ids = [];
+      if (d.wf === "wf2") ids.push("wf2");
+      if (d.wf === "wf3") ids.push("wf3");
+      if (d.hc) ids.push("hot_cold");
+      if (d.qat === "srow_qat") ids.push("srow_qat");
+      if (d.qat === "pv") ids.push("pv_tune");
+      if (d.hdr === "tile") ids.push("tile");
+      if (d.hdr === "syndrome" && d.srow) ids.push("stego");
+      else {
+        if (d.hdr === "syndrome") ids.push("syndrome");
+        if (d.hdr === "explicit") ids.push("explicit");
+        if (d.srow && d.hdr !== "explicit") ids.push("srow");
+      }
+      return ids.map(byId).filter(Boolean);
+    }
+
+    function copyDeepLink(hash, btnEl) {
+      const url = `${window.location.href.split("#")[0]}#${hash}`;
+      if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
+      if (btnEl) {
+        const orig = btnEl.textContent;
+        btnEl.textContent = "Copied!";
+        setTimeout(() => { btnEl.textContent = orig; }, 1300);
+      }
+    }
+
+    function setTab(tabKey, updateHash = false) {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tabKey));
+      ["sa", "breakout", "improve", "hw"].forEach(k => {
+        document.getElementById("tab-" + k).classList.toggle("hidden", k !== tabKey);
+      });
+      if (updateHash) {
+        const nextHash = tabKey === "sa" && selectedItem && selectedItem.id !== "custom"
+          ? `#sa/${selectedItem.id}`
+          : `#${tabKey}`;
+        if (window.location.hash !== nextHash) history.replaceState(null, "", nextHash);
+      }
+    }
+
+    function jumpToBreakout(techId, pushHash = true) {
+      if (bFilter !== "all" && !DATA.techniques.filter(t => {
+        if (bFilter === "v1") return t.isV1;
+        if (bFilter === "vnext") return !t.isV1;
+        if (bFilter === "zero") return t.zeroByte;
+        if (bFilter === "big") return t.bigLeap;
+        return true;
+      }).some(t => t.id === techId)) {
+        bFilter = "all";
+        document.querySelectorAll(".bf-btn").forEach(x => x.classList.toggle("active", x.dataset.bf === "all"));
+        renderBreakout();
+      }
+      setTab("breakout", false);
+      if (pushHash) {
+        const h = `#breakout/${techId}`;
+        if (window.location.hash !== h) history.replaceState(null, "", h);
+      }
+      requestAnimationFrame(() => {
+        const card = document.getElementById("card-" + techId);
+        if (card) {
+          card.scrollIntoView({ behavior: "smooth", block: "center" });
+          card.classList.remove("card-flash");
+          void card.offsetWidth;
+          card.classList.add("card-flash");
+        }
+      });
     }
 
     function diamondPts(cx, cy, r) {
@@ -429,14 +526,16 @@
       const list = saFiltered();
       const W = 760, H = 440, pad = { top: 28, right: 36, bottom: 50, left: 64 };
       const pW = W - pad.left - pad.right, pH = H - pad.top - pad.bottom;
-      const sx = v => pad.left + ((v - 131) / (155 - 131)) * pW;
+      const xMin = 86, xMax = 101.5;
+      const sx = pct => pad.left + ((pct - xMin) / (xMax - xMin)) * pW;
       const sy = d => pad.top + pH - ((0.075 - d.kl) / (0.075 - 0.035)) * pH;
 
       let out = "";
-      [135, 140, 145, 150, 155].forEach(xv => {
+      [88, 91, 94, 97, 100].forEach(xv => {
         const x = sx(xv);
-        out += `<line x1="${x}" y1="${pad.top}" x2="${x}" y2="${pad.top + pH}" stroke="var(--border)" stroke-dasharray="2 3" opacity="0.6" />`;
-        out += `<text x="${x}" y="${H - 26}" text-anchor="middle" fill="var(--muted)" font-size="12">${xv} t/s</text>`;
+        const isBase = xv === 100;
+        out += `<line x1="${x}" y1="${pad.top}" x2="${x}" y2="${pad.top + pH}" stroke="${isBase ? 'var(--primary)' : 'var(--border)'}" stroke-dasharray="${isBase ? '4 3' : '2 3'}" opacity="${isBase ? '0.85' : '0.6'}" />`;
+        out += `<text x="${x}" y="${H - 26}" text-anchor="middle" fill="${isBase ? 'var(--primary)' : 'var(--muted)'}" font-size="12" font-weight="${isBase ? '600' : '400'}">${xv}%</text>`;
       });
 
       [0.072, 0.064, 0.056, 0.048, 0.040].forEach(yv => {
@@ -445,20 +544,20 @@
         out += `<text x="${pad.left - 10}" y="${y + 4}" text-anchor="end" fill="var(--muted)" font-size="12">${yv.toFixed(3)}</text>`;
       });
 
-      out += `<text x="${pad.left + pW/2}" y="${H - 6}" text-anchor="middle" fill="var(--muted)" font-size="12">Decode Speed (tok/s · Faster →)</text>`;
+      out += `<text x="${pad.left + pW/2}" y="${H - 6}" text-anchor="middle" fill="var(--muted)" font-size="12">Relative Decode Speed (% of Baseline · 100% = Baseline · Faster →)</text>`;
       out += `<text x="16" y="${pad.top + pH/2}" text-anchor="middle" fill="var(--muted)" font-size="12" transform="rotate(-90 16 ${pad.top + pH/2})">Est. Forward KL Divergence (Lower = Better ↑)</text>`;
 
       const visBest = computeBestMix(list);
       const pts = list.filter(d => visBest.has(d.id)).sort((a, b) => a.speed - b.speed || a.kl - b.kl);
       if (pts.length >= 2) {
-        const dPath = pts.map((p, i) => `${i === 0 ? "M" : "L"} ${sx(p.speed).toFixed(1)} ${sy(p).toFixed(1)}`).join(" ");
+        const dPath = pts.map((p, i) => `${i === 0 ? "M" : "L"} ${sx(relSpeedPct(p)).toFixed(1)} ${sy(p).toFixed(1)}`).join(" ");
         out += `<path d="${dPath}" fill="none" stroke="var(--success)" stroke-width="2" stroke-dasharray="5 4" opacity="0.8" />`;
       }
 
       const showAll = list.length <= 11;
       const ordered = [...list].sort((a, b) => (a.id === selectedItem.id ? 1 : b.id === selectedItem.id ? -1 : 0));
       ordered.forEach(d => {
-        const cx = sx(d.speed), cy = sy(d);
+        const cx = sx(relSpeedPct(d)), cy = sy(d);
         const isSel = d.id === selectedItem.id;
         const isBest = visBest.has(d.id) || ALL_BEST.has(d.id);
         const col = colorFor(d);
@@ -487,26 +586,49 @@
 
     function renderDetail() {
       const d = selectedItem;
-      const dSp = d.speed - BASE.speed_tps;
+      const spPct = relSpeedPct(d);
+      const dSpPct = relSpeedDelta(d);
       const klPct = ((d.kl - BASE.kl) / BASE.kl) * 100;
-      const dQ = d.quantHours - BASE.quant_hours;
+      const qMult = relQuantMult(d);
+      const qPct = (qMult - 1) * 100;
       const isBest = ALL_BEST.has(d.id);
+      const comps = getComponentTechs(d);
+      const compLinksHtml = comps.length
+        ? `<div class="subcard" style="display:flex;flex-direction:column;gap:6px;">
+             <div class="muted" style="font-size:11px;font-weight:600;">Proposed Improvement Details</div>
+             <div class="row" style="gap:6px;">
+               ${comps.map(t => `<a href="#breakout/${t.id}" class="badge badge-blue detail-tech-link" data-tech="${t.id}">${t.short} Details →</a>`).join("")}
+             </div>
+           </div>`
+        : "";
       document.getElementById("detailCard").innerHTML = `
         <div class="between" style="align-items:flex-start;">
           <div>
             <div class="muted" style="font-size:11px;">${d.isV1 ? "FITQ 1.x (No Kernel Rewrite)" : "FITQ Next (Format / Kernel Upgrade)"}</div>
             <h3 style="margin-top:2px;">${d.name}</h3>
           </div>
-          <span class="badge ${isBest ? 'badge-green' : ''} mono">${isBest ? 'Best Mix' : (d.id === 'custom' ? 'Custom' : 'Behind Best Mix')}</span>
+          <div class="row" style="gap:6px;">
+            <span class="badge ${isBest ? 'badge-green' : ''} mono">${isBest ? 'Best Mix' : (d.id === 'custom' ? 'Custom' : 'Behind Best Mix')}</span>
+            ${d.id !== "custom" ? `<button type="button" id="copySaLinkBtn" class="mono" style="padding:2px 8px;font-size:11px;">Copy Link</button>` : ""}
+          </div>
         </div>
         <div class="stat-grid mono">
           <div class="subcard"><div class="muted">Est. KL Divergence</div><div style="font-weight:700;font-size:14px;color:var(--success);">${d.kl.toFixed(4)}</div><div style="color:var(--success);">${klPct === 0 ? 'Baseline' : klPct.toFixed(1) + '% vs base'}</div></div>
-          <div class="subcard"><div class="muted">Decode Speed</div><div style="font-weight:700;font-size:14px;">~${d.speed} t/s</div><div style="color:${dSp === 0 ? 'var(--success)' : 'var(--warning)'}">${dSp === 0 ? '0.0% loss' : dSp + ' t/s'}</div></div>
-          <div class="subcard"><div class="muted">VRAM Delta</div><div style="font-weight:700;">${d.vramDelta}</div><div class="muted">Ctx: ${d.ctxQ8} q8</div></div>
-          <div class="subcard"><div class="muted">Quant Time</div><div style="font-weight:700;">${d.quantHours.toFixed(1)}h</div><div class="muted">+${dQ.toFixed(1)}h vs base</div></div>
+          <div class="subcard"><div class="muted">Relative Decode Speed</div><div style="font-weight:700;font-size:14px;">${spPct.toFixed(1)}%</div><div style="color:${Math.abs(dSpPct) < 0.05 ? 'var(--success)' : 'var(--warning)'}">${Math.abs(dSpPct) < 0.05 ? '0.0% (Baseline)' : dSpPct.toFixed(1) + '% vs base'}</div></div>
+          <div class="subcard"><div class="muted">Weight Size Delta</div><div style="font-weight:700;">${relSizeLabel(d)}</div><div class="muted">${d.zeroByte ? 'Zero format bloat' : 'Adds micro-header'}</div></div>
+          <div class="subcard"><div class="muted">Relative Quant Time</div><div style="font-weight:700;">${qMult.toFixed(2)}×</div><div class="muted">${qPct <= 0.1 ? 'Baseline (1.00×)' : '+' + qPct.toFixed(0) + '% vs base'}</div></div>
         </div>
         <p class="muted">${d.note || d.verdict || ""}</p>
+        ${compLinksHtml}
       `;
+      const copyBtn = document.getElementById("copySaLinkBtn");
+      if (copyBtn) copyBtn.addEventListener("click", () => copyDeepLink(`sa/${d.id}`, copyBtn));
+      document.querySelectorAll("#detailCard .detail-tech-link").forEach(a => {
+        a.addEventListener("click", e => {
+          e.preventDefault();
+          jumpToBreakout(a.dataset.tech);
+        });
+      });
     }
 
     function renderSATable() {
@@ -518,14 +640,22 @@
         if (saSort === "efficiency") {
           const dropA = ((BASE.kl - a.kl) / BASE.kl) * 100;
           const dropB = ((BASE.kl - b.kl) / BASE.kl) * 100;
-          return (dropB / Math.max(0.4, BASE.speed_tps - b.speed)) - (dropA / Math.max(0.4, BASE.speed_tps - a.speed));
+          const lostA = Math.max(0.25, -relSpeedDelta(a));
+          const lostB = Math.max(0.25, -relSpeedDelta(b));
+          return (dropB / lostB) - (dropA / lostA);
         }
         return 0;
       });
       document.getElementById("saTableBody").innerHTML = list.map(d => {
-        const dSp = d.speed - BASE.speed_tps;
+        const spPct = relSpeedPct(d);
+        const dSpPct = relSpeedDelta(d);
         const klPct = ((d.kl - BASE.kl) / BASE.kl) * 100;
+        const qMult = relQuantMult(d);
         const isSel = d.id === selectedItem.id, isBest = ALL_BEST.has(d.id);
+        const comps = getComponentTechs(d);
+        const detailLink = comps.length
+          ? `<a href="#breakout/${comps[0].id}" class="tbl-detail-link" data-tech="${comps[0].id}" title="Open full breakdown in Impact Breakout">${comps.length === 1 ? 'Details →' : comps.length + ' parts →'}</a>`
+          : `<span class="muted">—</span>`;
         return `
           <tr class="tbl-row ${isSel ? 'row-selected' : ''}" data-id="${d.id}">
             <td style="font-family:inherit;font-weight:500;">
@@ -536,12 +666,13 @@
               </div>
             </td>
             <td style="color:${d.isV1 ? 'var(--warning)' : 'var(--muted)'};">${d.isV1 ? 'FITQ 1.x' : 'FITQ Next'}</td>
-            <td class="right">${d.speed} t/s</td>
-            <td class="right" style="color:${dSp < 0 ? 'var(--warning)' : 'var(--success)'};">${dSp === 0 ? '0 t/s' : dSp + ' t/s'}</td>
+            <td class="right">${spPct.toFixed(1)}%</td>
+            <td class="right" style="color:${dSpPct < -0.05 ? 'var(--warning)' : 'var(--success)'};">${Math.abs(dSpPct) < 0.05 ? '0.0%' : dSpPct.toFixed(1) + '%'}</td>
             <td class="right" style="color:var(--success);font-weight:700;">${d.kl.toFixed(4)}</td>
             <td class="right" style="color:var(--success);">${klPct === 0 ? '—' : klPct.toFixed(1) + '%'}</td>
-            <td class="right" style="color:${d.zeroByte ? 'var(--success)' : 'var(--primary)'};">${d.vramDelta}</td>
-            <td class="right">${d.quantHours.toFixed(1)}h</td>
+            <td class="right" style="color:${d.zeroByte ? 'var(--success)' : 'var(--primary)'};">${relSizeLabel(d)}</td>
+            <td class="right">${qMult.toFixed(2)}×</td>
+            <td class="right">${detailLink}</td>
           </tr>
         `;
       }).join("");
@@ -557,17 +688,20 @@
       s.disabled = d.hdr === "explicit";
     }
 
-    function selectSA(obj, updateControls, scrollToRow = false) {
+    function selectSA(obj, updateControls, highlightRow = false, updateHash = true) {
       selectedItem = obj;
       if (updateControls) syncBuilder(obj);
+      if (updateHash && obj.id !== "custom") {
+        const h = `#sa/${obj.id}`;
+        if (window.location.hash !== h) history.replaceState(null, "", h);
+      }
       renderSA();
       renderDetail();
       renderSATable();
-      if (scrollToRow) {
+      if (highlightRow) {
         requestAnimationFrame(() => {
           const tr = document.querySelector(`#saTableBody tr[data-id="${obj.id}"]`);
           if (tr) {
-            tr.scrollIntoView({ behavior: "smooth", block: "center" });
             tr.classList.remove("row-flash");
             void tr.offsetWidth;
             tr.classList.add("row-flash");
@@ -620,37 +754,60 @@
 
       document.getElementById("cardsGrid").innerHTML = list.map(t => {
         const klPct = ((t.kl - BASE.kl) / BASE.kl) * 100;
+        const spPct = relSpeedPct(t);
+        const qMult = relQuantMult(t);
+        const qPct = (qMult - 1) * 100;
         return `
           <article id="card-${t.id}" class="card">
             <div class="between" style="align-items:flex-start;">
-              <h3>${t.name}</h3>
+              <h3><a href="#breakout/${t.id}" class="card-anchor" data-tech="${t.id}" style="color:inherit;">${t.name}</a></h3>
               <div class="row">
                 <span class="badge ${t.isV1 ? 'badge-warn' : ''} mono">${t.isV1 ? 'FITQ 1.x' : 'FITQ Next'}</span>
-                <span class="badge ${t.zeroByte ? 'badge-green' : 'badge-blue'} mono">${t.vramDelta}</span>
+                <span class="badge ${t.zeroByte ? 'badge-green' : 'badge-blue'} mono">${relSizeLabel(t)}</span>
                 <span class="badge mono">${t.status}</span>
+                <button type="button" class="copy-card-btn mono" data-tech="${t.id}" style="padding:2px 8px;font-size:11px;">Copy Link</button>
               </div>
             </div>
             <div class="grid-4 mono">
               <div class="subcard"><div class="muted">Est. KL</div><div style="color:var(--success);font-weight:700;">~${t.kl.toFixed(4)}</div><div style="color:var(--success);">${klPct.toFixed(1)}% KL</div></div>
               <div class="subcard"><div class="muted">Eff. MSE</div><div style="font-weight:700;">${t.mse.toFixed(4)}</div><div class="muted">${t.mseDelta}</div></div>
-              <div class="subcard"><div class="muted">Decode</div><div style="font-weight:700;">~${t.speed} t/s</div><div class="muted">${t.speedDelta}</div></div>
-              <div class="subcard"><div class="muted">Quant Time</div><div style="font-weight:700;">${t.quantHours.toFixed(1)}h</div><div style="color:var(--warning);">+${(t.quantHours - BASE.quant_hours).toFixed(1)}h</div></div>
+              <div class="subcard"><div class="muted">Rel. Speed</div><div style="font-weight:700;">${spPct.toFixed(1)}%</div><div class="muted">${t.speedDelta}</div></div>
+              <div class="subcard"><div class="muted">Quant Time</div><div style="font-weight:700;">${qMult.toFixed(2)}×</div><div style="color:var(--warning);">${qPct <= 0.1 ? '+0%' : '+' + qPct.toFixed(0) + '%'}</div></div>
             </div>
             <p class="muted"><strong style="color:var(--fg);">How it works:</strong> ${t.how}</p>
             <div class="between" style="border-top:1px solid var(--border);padding-top:8px;">
               <span><strong style="color:var(--primary);">Takeaway:</strong> ${t.verdict}</span>
-              <span class="muted mono">${t.effortLabel}</span>
+              <div class="row" style="gap:10px;">
+                <span class="muted mono">${t.effortLabel}</span>
+                <a href="#sa/${t.id}" class="card-sa-link mono" data-sa="${t.id}" style="font-size:11px;">Show in Speed vs. Accuracy →</a>
+              </div>
             </div>
           </article>
         `;
       }).join("");
+      document.querySelectorAll("#cardsGrid .copy-card-btn").forEach(btn => {
+        btn.addEventListener("click", () => copyDeepLink(`breakout/${btn.dataset.tech}`, btn));
+      });
+      document.querySelectorAll("#cardsGrid .card-sa-link").forEach(a => {
+        a.addEventListener("click", e => {
+          e.preventDefault();
+          const obj = SA_ITEMS.find(x => x.id === a.dataset.sa);
+          if (obj) {
+            setTab("sa", false);
+            selectSA(obj, true, true, true);
+          }
+        });
+      });
     }
 
-    function barRow(label, val, sub, pct, col) {
+    function barRow(label, val, sub, pct, col, techId = null) {
+      const labelHtml = techId && techId !== "baseline"
+        ? `<a href="#breakout/${techId}" class="bar-tech-link" data-tech="${techId}" style="font-weight:500;">${label}</a>`
+        : `<span style="font-weight:500;">${label}</span>`;
       return `
         <div style="display:flex;flex-direction:column;gap:4px;">
           <div class="between" style="font-size:12px;">
-            <span style="font-weight:500;">${label}</span>
+            ${labelHtml}
             <span class="mono"><strong>${val}</strong> <span class="muted">${sub}</span></span>
           </div>
           <div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, Math.min(100, pct)).toFixed(1)}%;background:${col};"></div></div>
@@ -660,9 +817,9 @@
 
     function renderImprove() {
       const baseRow = {
-        id: "baseline", short: "Current Build (v1.0.5 + Recal)", isV1: true, zeroByte: true,
+        id: "baseline", short: "Baseline (v1.0.5 + Recal)", isV1: true, zeroByte: true,
         mse: BASE.mse, mseDelta: "Baseline", kl: BASE.kl, aa: BASE.aa,
-        vramGiB: BASE.vram_gib, vramDelta: "Baseline", ctxQ8: BASE.ctx_q8,
+        vramGiB: BASE.vram_gib, vramDelta: "+0 B", ctxQ8: BASE.ctx_q8,
         speed: BASE.speed_tps, speedDelta: "Baseline", quantHours: BASE.quant_hours
       };
       const allRows = [baseRow, ...DATA.techniques];
@@ -680,18 +837,35 @@
           isMse ? r.mse.toFixed(4) : `~${r.kl.toFixed(4)}`,
           isMse ? `(${r.mseDelta})` : (klPct === 0 ? "(Baseline)" : `(${klPct.toFixed(1)}%)`),
           ((isMse ? r.mse : r.kl) / 0.078) * 100,
-          colorFor(r)
+          colorFor(r),
+          r.id
         );
       }).join("");
-      document.getElementById("impTime").innerHTML = list.map(r => barRow(
-        r.short, `${r.quantHours.toFixed(1)}h`, `(+${(r.quantHours - BASE.quant_hours).toFixed(1)}h)`, (r.quantHours / 42) * 100, colorFor(r)
-      )).join("");
-      document.getElementById("impVram").innerHTML = list.map(r => barRow(
-        r.short, `${r.vramGiB.toFixed(1)} GiB`, `(${r.vramDelta} · ${r.ctxQ8})`, (r.vramGiB / 256) * 100, colorFor(r)
-      )).join("");
-      document.getElementById("impSpeed").innerHTML = list.map(r => barRow(
-        r.short, `~${r.speed} t/s`, `(${r.speedDelta})`, (r.speed / 170) * 100, colorFor(r)
-      )).join("");
+      document.getElementById("impTime").innerHTML = list.map(r => {
+        const mult = relQuantMult(r);
+        const pct = (mult - 1) * 100;
+        return barRow(
+          r.short, `${mult.toFixed(2)}×`, pct <= 0.1 ? "(Baseline)" : `(+${pct.toFixed(0)}%)`, (mult / 1.55) * 100, colorFor(r), r.id
+        );
+      }).join("");
+      document.getElementById("impVram").innerHTML = list.map(r => {
+        const ratio = r.vramGiB / BASE.vram_gib;
+        return barRow(
+          r.short, `${(ratio * 100).toFixed(1)}%`, `(${relSizeLabel(r)})`, (ratio / 1.04) * 100, colorFor(r), r.id
+        );
+      }).join("");
+      document.getElementById("impSpeed").innerHTML = list.map(r => {
+        const spPct = relSpeedPct(r);
+        return barRow(
+          r.short, `${spPct.toFixed(1)}%`, `(${r.speedDelta})`, spPct, colorFor(r), r.id
+        );
+      }).join("");
+      document.querySelectorAll("#tab-improve .bar-tech-link").forEach(a => {
+        a.addEventListener("click", e => {
+          e.preventDefault();
+          jumpToBreakout(a.dataset.tech);
+        });
+      });
     }
 
     function renderHardware() {
@@ -722,16 +896,16 @@
       DATA = await res.json();
       BASE = DATA.baseline;
       document.getElementById("baseBadge").textContent = `${BASE.label} · ${BASE.bpw_trunk} bpw`;
-      document.getElementById("baseDesc").textContent = `Baseline: ${BASE.recipe} (${BASE.mix}). Estimates vs. CPU-benchmarked values are tagged in options.json.`;
-      document.getElementById("baseStrip").textContent = `Base KL ~${BASE.kl.toFixed(4)} · ${BASE.speed_tps} t/s · ${BASE.quant_hours.toFixed(1)}h`;
+      document.getElementById("baseDesc").textContent = `Baseline: ${BASE.recipe} (${BASE.mix}). Relative decode speed, size, and quant time are normalized to 100% / 1.00× baseline.`;
+      document.getElementById("baseStrip").textContent = `Base KL ~${BASE.kl.toFixed(4)} · 100.0% Speed · 1.00× Quant`;
       document.getElementById("fp8Note").textContent = `Baseline KL = ${BASE.kl.toFixed(4)} (0.000 = lossless FP8)`;
 
       const baseItem = {
-        id: "baseline", name: "Baseline (Running Now: v1.0.5 + --prefer-speed + Recal)", short: "Baseline",
+        id: "baseline", name: "Baseline (v1.0.5 + --prefer-speed + Recal)", short: "Baseline",
         kind: "baseline", isV1: true, qat: "none", hc: false, wf: "none", hdr: "none", srow: false,
         speed: BASE.speed_tps, aa: BASE.aa, kl: BASE.kl, vramDelta: "+0 B", zeroByte: true,
         quantHours: BASE.quant_hours, ctxQ8: BASE.ctx_q8,
-        note: "Active baseline: zero format changes, full v1.0.5 speed, and PR #41 router/norm drift recovery.",
+        note: "Reference baseline: zero format changes, 100% reference decode speed, and PR #41 router/norm drift recovery.",
         lbl: [8, 16, "start"]
       };
       const singles = DATA.techniques.map(t => ({ ...t, kind: "single", note: t.verdict }));
@@ -744,34 +918,28 @@
         const pt = e.target.closest(".pt");
         if (!pt) return;
         const found = saFiltered().find(x => x.id === pt.getAttribute("data-id"));
-        if (found) selectSA(found, true, true);
+        if (found) selectSA(found, true, true, true);
       });
       document.getElementById("saTableBody").addEventListener("click", e => {
+        const link = e.target.closest("a.tbl-detail-link");
+        if (link) {
+          e.preventDefault();
+          jumpToBreakout(link.dataset.tech);
+          return;
+        }
         const tr = e.target.closest("tr.tbl-row");
         if (!tr) return;
         const found = saFiltered().find(x => x.id === tr.getAttribute("data-id"));
-        if (found) selectSA(found, true, false);
+        if (found) selectSA(found, true, false, true);
       });
       document.getElementById("effortSvg").addEventListener("click", e => {
         const pt = e.target.closest(".pt");
         if (!pt) return;
-        const card = document.getElementById("card-" + pt.getAttribute("data-bid"));
-        if (card) {
-          card.scrollIntoView({ behavior: "smooth", block: "center" });
-          card.classList.remove("card-flash");
-          void card.offsetWidth;
-          card.classList.add("card-flash");
-        }
+        jumpToBreakout(pt.getAttribute("data-bid"), true);
       });
 
       document.querySelectorAll(".tab-btn").forEach(btn => {
-        btn.addEventListener("click", () => {
-          document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-          btn.classList.add("active");
-          ["sa", "breakout", "improve", "hw"].forEach(k => {
-            document.getElementById("tab-" + k).classList.toggle("hidden", k !== btn.dataset.tab);
-          });
-        });
+        btn.addEventListener("click", () => setTab(btn.dataset.tab, true));
       });
       document.querySelectorAll(".sa-f").forEach(b => b.addEventListener("click", () => {
         saFilter = b.dataset.f;
@@ -831,10 +999,52 @@
         renderImprove();
       }));
 
-      selectSA(SA_ITEMS.find(x => x.id === "v1_fast_stack") || SA_ITEMS[0], true, false);
+      function applyHash() {
+        const raw = (window.location.hash || "").replace(/^#/, "").trim();
+        if (!raw) {
+          selectSA(SA_ITEMS.find(x => x.id === "v1_fast_stack") || SA_ITEMS[0], true, false, false);
+          return;
+        }
+        const [section, itemId] = raw.split("/");
+        if (section === "breakout" && itemId && DATA.techniques.some(t => t.id === itemId)) {
+          selectSA(SA_ITEMS.find(x => x.id === itemId) || SA_ITEMS[0], true, false, false);
+          jumpToBreakout(itemId, false);
+          return;
+        }
+        if (section === "sa" && itemId) {
+          const obj = SA_ITEMS.find(x => x.id === itemId);
+          if (obj) {
+            setTab("sa", false);
+            selectSA(obj, true, true, false);
+            return;
+          }
+        }
+        if (["sa", "breakout", "improve", "hw"].includes(section)) {
+          setTab(section, false);
+          if (!selectedItem) selectSA(SA_ITEMS.find(x => x.id === "v1_fast_stack") || SA_ITEMS[0], true, false, false);
+          return;
+        }
+        // Fallback: direct #<id>
+        const directTech = DATA.techniques.find(t => t.id === raw);
+        if (directTech) {
+          selectSA(SA_ITEMS.find(x => x.id === raw) || SA_ITEMS[0], true, false, false);
+          jumpToBreakout(raw, false);
+          return;
+        }
+        const directSA = SA_ITEMS.find(x => x.id === raw);
+        if (directSA) {
+          setTab("sa", false);
+          selectSA(directSA, true, true, false);
+          return;
+        }
+        selectSA(SA_ITEMS.find(x => x.id === "v1_fast_stack") || SA_ITEMS[0], true, false, false);
+      }
+
       renderBreakout();
       renderImprove();
       renderHardware();
+      applyHash();
+      window.addEventListener("hashchange", applyHash);
     }
 
     init();
