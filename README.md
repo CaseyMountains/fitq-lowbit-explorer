@@ -10,5 +10,5 @@ Interactive comparison charts and a 5-axis combo builder for exploring quality, 
 All chart numbers live in [`options.json`](./options.json) — no HTML or JS edits are needed to update estimates with measured GPU `fitq eval-compare` results or to propose a new technique.
 
 1. Edit [`options.json`](./options.json) (either locally or directly in GitHub's web editor).
-2. Change `"status"` from `"modeled"` / `"cpu-benchmarked"` to `"measured"` and fill in the measured `kl`, `aa`, `speed`, `vramDelta`, and `quantHours`.
+2. Change `"status"` from `"modeled"` / `"cpu-benchmarked"` to `"measured"` and fill in the measured `kl`, `mse`, `speed`, `vramDelta`, and `quantHours`.
 3. Open a PR; GitHub Pages rebuilds automatically on merge.

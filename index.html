@@ -302,11 +302,11 @@
             </div>
           </div>
           <div class="row">
-            <button data-bf="all" class="bf-btn active">All (10)</button>
-            <button data-bf="v1" class="bf-btn">FITQ 1.x (3)</button>
-            <button data-bf="vnext" class="bf-btn">FITQ Next (7)</button>
-            <button data-bf="zero" class="bf-btn">+0 B Only (8)</button>
-            <button data-bf="big" class="bf-btn">Big Leaps (3)</button>
+            <button data-bf="all" class="bf-btn active">All (14)</button>
+            <button data-bf="v1" class="bf-btn">FITQ 1.x (5)</button>
+            <button data-bf="vnext" class="bf-btn">FITQ Next (9)</button>
+            <button data-bf="zero" class="bf-btn">+0 B Only (12)</button>
+            <button data-bf="big" class="bf-btn">Big Leaps (4)</button>
           </div>
         </div>
         <div class="svg-wrap">
@@ -404,7 +404,14 @@
       const ids = [];
       if (d.wf === "wf2") ids.push("wf2");
       if (d.wf === "wf3") ids.push("wf3");
+      if (d.wf === "xor_syav") ids.push("xor_syav_t1p5");
+      if (d.wf === "xor_fp4") ids.push("xor_trellis_fp4");
       if (d.hc) ids.push("hot_cold");
+      if (d.qat === "diag_d") ids.push("diag_d_vit");
+      if (d.qat === "magr") ids.push("magr_sign");
+      if (d.qat === "v1_zero" || d.qat === "vnext_xor") {
+        ids.push("diag_d_vit", "magr_sign", "srow_qat");
+      }
       if (d.qat === "srow_qat") ids.push("srow_qat");
       if (d.qat === "pv") ids.push("pv_tune");
       if (d.hdr === "tile") ids.push("tile");
@@ -526,12 +533,12 @@
       const list = saFiltered();
       const W = 760, H = 440, pad = { top: 28, right: 36, bottom: 50, left: 64 };
       const pW = W - pad.left - pad.right, pH = H - pad.top - pad.bottom;
-      const xMin = 86, xMax = 101.5;
+      const xMin = 86, xMax = 105.5;
       const sx = pct => pad.left + ((pct - xMin) / (xMax - xMin)) * pW;
       const sy = d => pad.top + pH - ((0.075 - d.kl) / (0.075 - 0.035)) * pH;
 
       let out = "";
-      [88, 91, 94, 97, 100].forEach(xv => {
+      [88, 92, 96, 100, 104].forEach(xv => {
         const x = sx(xv);
         const isBase = xv === 100;
         out += `<line x1="${x}" y1="${pad.top}" x2="${x}" y2="${pad.top + pH}" stroke="${isBase ? 'var(--primary)' : 'var(--border)'}" stroke-dasharray="${isBase ? '4 3' : '2 3'}" opacity="${isBase ? '0.85' : '0.6'}" />`;
@@ -614,7 +621,7 @@
         </div>
         <div class="stat-grid mono">
           <div class="subcard"><div class="muted">Est. KL Divergence</div><div style="font-weight:700;font-size:14px;color:var(--success);">${d.kl.toFixed(4)}</div><div style="color:var(--success);">${klPct === 0 ? 'Baseline' : klPct.toFixed(1) + '% vs base'}</div></div>
-          <div class="subcard"><div class="muted">Relative Decode Speed</div><div style="font-weight:700;font-size:14px;">${spPct.toFixed(1)}%</div><div style="color:${Math.abs(dSpPct) < 0.05 ? 'var(--success)' : 'var(--warning)'}">${Math.abs(dSpPct) < 0.05 ? '0.0% (Baseline)' : dSpPct.toFixed(1) + '% vs base'}</div></div>
+          <div class="subcard"><div class="muted">Relative Decode Speed</div><div style="font-weight:700;font-size:14px;">${spPct.toFixed(1)}%</div><div style="color:${dSpPct >= -0.05 ? 'var(--success)' : 'var(--warning)'}">${Math.abs(dSpPct) < 0.05 ? '0.0% (Baseline)' : (dSpPct > 0 ? '+' : '') + dSpPct.toFixed(1) + '% vs base'}</div></div>
           <div class="subcard"><div class="muted">Weight Size Delta</div><div style="font-weight:700;">${relSizeLabel(d)}</div><div class="muted">${d.zeroByte ? 'Zero format bloat' : 'Adds micro-header'}</div></div>
           <div class="subcard"><div class="muted">Relative Quant Time</div><div style="font-weight:700;">${qMult.toFixed(2)}×</div><div class="muted">${qPct <= 0.1 ? 'Baseline (1.00×)' : '+' + qPct.toFixed(0) + '% vs base'}</div></div>
         </div>
@@ -667,7 +674,7 @@
             </td>
             <td style="color:${d.isV1 ? 'var(--warning)' : 'var(--muted)'};">${d.isV1 ? 'FITQ 1.x' : 'FITQ Next'}</td>
             <td class="right">${spPct.toFixed(1)}%</td>
-            <td class="right" style="color:${dSpPct < -0.05 ? 'var(--warning)' : 'var(--success)'};">${Math.abs(dSpPct) < 0.05 ? '0.0%' : dSpPct.toFixed(1) + '%'}</td>
+            <td class="right" style="color:${dSpPct < -0.05 ? 'var(--warning)' : 'var(--success)'};">${Math.abs(dSpPct) < 0.05 ? '0.0%' : (dSpPct > 0 ? '+' : '') + dSpPct.toFixed(1) + '%'}</td>
             <td class="right" style="color:var(--success);font-weight:700;">${d.kl.toFixed(4)}</td>
             <td class="right" style="color:var(--success);">${klPct === 0 ? '—' : klPct.toFixed(1) + '%'}</td>
             <td class="right" style="color:${d.zeroByte ? 'var(--success)' : 'var(--primary)'};">${relSizeLabel(d)}</td>
@@ -818,7 +825,7 @@
     function renderImprove() {
       const baseRow = {
         id: "baseline", short: "Baseline (v1.0.5 + Recal)", isV1: true, zeroByte: true,
-        mse: BASE.mse, mseDelta: "Baseline", kl: BASE.kl, aa: BASE.aa,
+        mse: BASE.mse, mseDelta: "Baseline", kl: BASE.kl,
         vramGiB: BASE.vram_gib, vramDelta: "+0 B", ctxQ8: BASE.ctx_q8,
         speed: BASE.speed_tps, speedDelta: "Baseline", quantHours: BASE.quant_hours
       };
@@ -857,7 +864,7 @@
       document.getElementById("impSpeed").innerHTML = list.map(r => {
         const spPct = relSpeedPct(r);
         return barRow(
-          r.short, `${spPct.toFixed(1)}%`, `(${r.speedDelta})`, spPct, colorFor(r), r.id
+          r.short, `${spPct.toFixed(1)}%`, `(${r.speedDelta})`, (spPct / 106) * 100, colorFor(r), r.id
         );
       }).join("");
       document.querySelectorAll("#tab-improve .bar-tech-link").forEach(a => {
@@ -903,7 +910,7 @@
       const baseItem = {
         id: "baseline", name: "Baseline (v1.0.5 + --prefer-speed + Recal)", short: "Baseline",
         kind: "baseline", isV1: true, qat: "none", hc: false, wf: "none", hdr: "none", srow: false,
-        speed: BASE.speed_tps, aa: BASE.aa, kl: BASE.kl, vramDelta: "+0 B", zeroByte: true,
+        speed: BASE.speed_tps, kl: BASE.kl, vramDelta: "+0 B", zeroByte: true,
         quantHours: BASE.quant_hours, ctxQ8: BASE.ctx_q8,
         note: "Reference baseline: zero format changes, 100% reference decode speed, and PR #41 router/norm drift recovery.",
         lbl: [8, 16, "start"]
@@ -912,6 +919,20 @@
       const combos = DATA.combos.map(c => ({ ...c, kind: "combo" }));
       SA_ITEMS = [baseItem, ...singles, ...combos];
       ALL_BEST = computeBestMix(SA_ITEMS);
+
+      // Dynamic counts on Impact Breakout filter pills
+      const bfCounts = {
+        all: DATA.techniques.length,
+        v1: DATA.techniques.filter(t => t.isV1).length,
+        vnext: DATA.techniques.filter(t => !t.isV1).length,
+        zero: DATA.techniques.filter(t => t.zeroByte).length,
+        big: DATA.techniques.filter(t => t.bigLeap).length
+      };
+      const bfLabels = { all: "All", v1: "FITQ 1.x", vnext: "FITQ Next", zero: "+0 B Only", big: "Big Leaps" };
+      document.querySelectorAll(".bf-btn").forEach(b => {
+        const k = b.dataset.bf;
+        if (bfLabels[k]) b.textContent = `${bfLabels[k]} (${bfCounts[k]})`;
+      });
 
       // Event delegation (zero DOM-destroy-on-hover bugs!)
       document.getElementById("saSvg").addEventListener("click", e => {
